@@ -250,6 +250,4 @@ report_progress 'Install yt-clip for downloading youtube videos'
 "${DOTFILES_DIR}/bin/install-yt-clip.sh"
 report_done
 
-install_dnf_packages 'Install iotop for io load monitoring' iotop
-
 report_finished 'Deploy Prerequisites: Part 0 Complete'
