@@ -4,10 +4,6 @@ Welcome to my customized development environment setup, crafted to enhance produ
 
 ![Workbench](workbench.jpg "Picture of a woodworker's workbench")
 
-## Asciicinema Latest Demo
-
-[![asciicast](https://asciinema.org/a/699666.svg)](https://asciinema.org/a/699666)
-
 ## Table of Contents
 
 <!-- toc -->
@@ -87,16 +83,6 @@ Welcome to my customized development environment setup, crafted to enhance produ
 
 This setup includes a variety of tools and configurations tailored for efficient development, such as a customized VIM setup, ZSH with Powerlevel10k, tmux, and the Alacritty terminal emulator. It integrates various productivity tools and shortcuts to optimize your workflow.
 
-## Maintenance
-
-At the moment, I'm using a 'rolling' release schedule, which means the many incompatibilities between different components of this setup are identified whenever I attempt to run the deploy script which updates the setup, and fixed and committed to trunk.
-
-This means that when you check out this repository, there may be inconsistencies and bugs between the different components that are a result of the current versions of the components being separate to the ones I am currently using.
-
-Development still rolls forward, but the full headless deployment now has a separate [build, seal, and replay workflow](#sealing-and-replaying-a-full-release). A checkout is not itself a release: reproducible deployment requires a reviewed sealed profile, its exact bundle, and a matching target baseline.
-
-If you do end up using this setup, or basing your setup in any way on this setup, I would appreciate any pull-requests you can make in an effort to make the repository more stable and less buggy.
-
 ## Why not Neovim?
 
 Although I previously had decided to stick with Vim, with Bram's death, and the continued impressive evolution of Neovim, some time in the future I intend to move everything across to Neovim. But not right now, as it is a lot of work.
@@ -131,6 +117,7 @@ There are many other dotfiles that are located in `~/.*` which you will find ins
 
 ### Prerequisites
 
+- **Almalinux 9.9** - installed via WSL2 or bare metal.. this is the only version that works currently!
 - **Git** to obtain the checkout. Configure GitHub SSH authentication only if you use the SSH clone URL.
 - **A UTF-8 locale** for terminal work. The supplied shell respects your existing locale; `C.UTF-8` works on the minimal AlmaLinux container. `en_GB.UTF-8` is optional.
 
