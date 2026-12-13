@@ -131,42 +131,7 @@
       "sha256": "e591228288e323e1ca8939f07354d547419c384e3ec83ea5206c9cbe93a88478"
     }
   },
-  "blocked": {
-    ".github/workflows/generate-toc.yml": "needs pinned action SHAs and a full npm dependency-tree lock",
-    "bin/build-and-install-fortune-mod-on-almalinux.sh": "use the sealed headless build; this legacy installer ships unwanted upstream quote databases",
-    "bin/codelesscode-to-fortune.sh": "Codeless Code is no longer included; the headless build uses only moore.txt.tgz",
-    "bin/deploy-ycm.sh": "needs a commit/release-pinned artifact and its complete native RPM dependency lock",
-    "bin/enable-debian-unattended-upgrades.sh": "needs an immutable RPM snapshot and transaction lock",
-    "bin/install-adom.sh": "needs a commit/release-pinned artifact and its complete native RPM dependency lock",
-    "bin/install-calibre-via-flatpak-almalinux.sh": "needs an exact Flatpak commit and runtime lock",
-    "bin/install-docker-from-official-repos-kali.sh": "needs an immutable RPM snapshot and transaction lock",
-    "bin/install-elixir-almalinux.sh": "needs a release artifact lock",
-    "bin/install-erlang-almalinux.sh": "needs a commit/release-pinned artifact and its complete native RPM dependency lock",
-    "bin/install-ffmpeg-almalinux.sh": "needs a commit/release-pinned artifact and its complete native RPM dependency lock",
-    "bin/install-ffmpeg.sh": "needs a commit/release-pinned artifact and its complete native RPM dependency lock",
-    "bin/install-firefox-linux.sh": "needs an immutable RPM snapshot and transaction lock",
-    "bin/install-flatpak-almalinux.sh": "upstream bootstrap fetches unversioned dependencies",
-    "bin/install-fnm.sh": "upstream bootstrap fetches unversioned dependencies",
-    "bin/install-hardinfo2-for-almalinux.sh": "needs a commit/release-pinned artifact and its complete native RPM dependency lock",
-    "bin/install-hardinfo2.sh": "needs an immutable RPM snapshot and transaction lock",
-    "bin/install-node.sh": "needs a commit/release-pinned artifact and its complete native RPM dependency lock",
-    "bin/install-pandoc.sh": "needs an immutable RPM snapshot and transaction lock",
-    "bin/install-pcp.sh": "needs an immutable RPM snapshot and transaction lock",
-    "bin/install-playwrite-for-aider.sh": "upstream bootstrap fetches unversioned dependencies",
-    "bin/install-server-kiosk.sh": "needs an immutable RPM snapshot and transaction lock",
-    "bin/install-snap-almalinux.sh": "upstream bootstrap fetches unversioned dependencies",
-    "bin/install-surfraw-almalinux.sh": "needs a commit/release-pinned artifact and its complete native RPM dependency lock",
-    "bin/linux-winbox.sh": "needs an immutable RPM snapshot and transaction lock",
-    "bin/make-and-install-vim.sh": "needs a commit/release-pinned artifact and its complete native RPM dependency lock",
-    "bin/osx.sh": "needs a Docker image digest and a native package transaction lock",
-    "bin/remote-pairing-1.sh": "needs an immutable RPM snapshot and transaction lock",
-    "bin/update-all-packages-locally.sh": "needs an immutable RPM snapshot and transaction lock",
-    "bin/update-joplin-cli.sh": "Joplin CLI is optional and deferred pending an isolated launcher; core deployment does not install it",
-    "bin/wsl2-firefox.sh": "needs an immutable RPM snapshot and transaction lock",
-    "deploy-part-0.zsh": "legacy stage installs unlocked RPM, npm, Gem, Go, Flatpak and upstream tools",
-    "deploy-part-2.sh": "legacy stage installs unlocked RPM, Go, npm, Gem and upstream tools",
-    "linux-terminal-emulators-config/install-alacritty-linux.sh": "needs an exact Snap revision"
-  },
+  "blocked": {},
   "desktop_extras": {
     "almalinux": {
       "apps": {

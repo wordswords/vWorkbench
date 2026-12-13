@@ -124,7 +124,7 @@ There are many other dotfiles that are located in `~/.*` which you will find ins
 ### Installation Steps
 
 1. Clone the repository: `git clone https://github.com/wordswords/vWorkbench.git ~/.dotfiles`
-2. On a prepared AlmaLinux x86-64 host, run `./deploy.sh` as your normal user to build and deploy on the first run and reuse the saved payload on later runs. For a separately sealed release, use `./deploy.sh --check PROFILE BUNDLE` and `./deploy.sh full PROFILE BUNDLE`. If you don't have a prepared AlmaLinux host, see the [Docker build](#build-and-run-vworkbench-in-docker) or the individual locked installers below. `./deploy.sh --check` without a profile reports the legacy installers that are still disabled.
+2. On a prepared AlmaLinux x86-64 host, run `./deploy.sh` as your normal user to build and deploy on the first run and reuse the saved payload on later runs. For a separately sealed release, use `./deploy.sh --check PROFILE BUNDLE` and `./deploy.sh full PROFILE BUNDLE`. If you don't have a prepared AlmaLinux host, see the [Docker build](#build-and-run-vworkbench-in-docker) or the individual locked installers below. `./deploy.sh --check` without a profile reports any remaining lock blockers; it does not run a deployment.
 3. Set your Git identity with `git config --global user.name 'Your Name'` and `git config --global user.email 'you@example.com'` if you haven't already. Configure credentials only for the features you use.
 
 ### Optional credentials
@@ -147,7 +147,7 @@ Run `./deploy.sh python-tools` to install the locked Python CLI tools on Linux x
 
 ### Dependency lock
 
-[`deploy.versions.yaml`](deploy.versions.yaml) is YAML written in JSON-compatible syntax so it can be read by the system Python without first installing a YAML module. It contains Git commit IDs, release versions, hash-locked Python dependency trees, and an inventory of blocked installers. Full releases use the offline bundle workflow below. The legacy installers are still disabled: their package manager and bootstrap calls can resolve unpinned versions. A version observed on one machine is not a lock for an install transaction on another.
+[`deploy.versions.yaml`](deploy.versions.yaml) is YAML written in JSON-compatible syntax so it can be read by the system Python without first installing a YAML module. It contains Git commit IDs, release versions, hash-locked Python dependency trees, and an inventory of blocked installers. Full releases use the offline bundle workflow below. The legacy installers were removed because their package manager and bootstrap calls could resolve unpinned versions. A version observed on one machine is not a lock for an install transaction on another.
 
 - `./deploy.sh git-group vim`, `git-group zsh`, `git-group tmux`, and `git-group utilities` fetch detached checkouts at the recorded commits. They do not run upstream bootstrap scripts or replace mismatched existing checkouts. Vim loads its locked plugins as native packages; Vundle and TPM no longer install plugins on demand.
 - `./deploy.sh python-tools` installs only the versions and wheel hashes recorded in the lock. The uv bootstrap, CPython source, and the standalone AWS CLI, Delta, Hugo, and shfmt installers also verify the locked release artifact’s SHA-256. `bin/install-zai.sh` selects the profile matching Vim’s embedded Python (CPython 3.9 or 3.12); OCR has a separate locked profile.
@@ -737,9 +737,6 @@ These are installed in `~/bin`:
 - `gg.sh`, `so.sh`, `re.sh`, `ai.sh`: Search scripts for Google, Stack Overflow, Reddit, and GenAI (Shell-GPT).
 - `search-ebooks.sh`: Search EPUB books.
 - `clean-git-checkout.sh`: Remove `.git` directories.
-- `install-node.sh`: Install Node.js.
-- `make-and-install-vim.sh`: Compile VIM.
-- `update-joplin-cli.sh`: Disabled legacy updater; Joplin CLI is not managed by deployment.
 - `fix-whitespace-problems.sh`: Fix whitespace issues.
 - `get-weather.sh`: Display weather.
 - `secure-home-dir-perms.sh`: Secure home directory permissions.
@@ -747,7 +744,6 @@ These are installed in `~/bin`:
 - `delete-all-docker-content.sh`: Clean Docker content.
 - `ai-files-purpose.sh`: Guess file purposes.
 - `ai-dir-purpose.sh`: Guess directory purpose.
-- `osx.sh`: Setup virtualized OSX.
 - `repos.sh`: Show Git branches.
 - `blameline`: Line-by-line git blame.
 - `git logline`: Compact commit summary.

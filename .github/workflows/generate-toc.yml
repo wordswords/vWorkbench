@@ -1,8 +1,0 @@
-# Automated TOC updates are paused until the action and npm tree are locked.
-name: README TOC lock status
-on: workflow_dispatch
-jobs:
-  status:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo 'Edit the TOC in README.md manually until the dependency lock covers this job.'
