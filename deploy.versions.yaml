@@ -199,6 +199,7 @@
       "platform": "linux/amd64",
       "image": "docker.io/library/almalinux:9.9@sha256:02df05719ef287ebd0df0a1eedb9172a00bd70703aed7b25660e426b8e0d6047",
       "image_id": "sha256:1c8567f40c11c0102cd87b2c808a69a0d0acd43e7301b70338caf4e22e64f7fb",
+      "platform_manifest": "sha256:1a53e1f464e0c45e33fa151792506425d07daed052ede38b106a3926f1a73019",
       "release_inputs": "locks/docker/almalinux-9.9-x86_64.json"
     }
   },

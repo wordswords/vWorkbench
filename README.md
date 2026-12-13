@@ -285,9 +285,27 @@ tail -n 20 /tmp/vworkbench-net.kmC5KJS3/{full-seal-verify,full-deploy-online,ful
 
 #### Build and run vWorkbench in Docker
 
-[`bin/build-deploy-docker.sh`](bin/build-deploy-docker.sh) runs the headless build on a network-enabled builder and deploys the same sealed bundle as a non-root user to a fresh, networkless target. Both start from the AlmaLinux **9.9 `linux/amd64`** image pinned by registry digest and image ID under `docker.almalinux-9.9-x86_64` in [`deploy.versions.yaml`](deploy.versions.yaml). The builder and target have distinct RPM inventories; the [Docker input lock](locks/docker/almalinux-9.9-x86_64.json) records the stock, builder, base and result inventories, the signing-key hashes, and the bootstrap and runtime RPM hashes. The script does not modify the host checkout's lock.
+[`bin/build-deploy-docker.sh`](bin/build-deploy-docker.sh) runs the headless build on a network-enabled builder and deploys the same sealed bundle as a non-root user to a fresh, networkless target. Both start from the AlmaLinux **9.9 `linux/amd64`** image pinned by registry index digest, platform manifest digest, and config ID under `docker.almalinux-9.9-x86_64` in [`deploy.versions.yaml`](deploy.versions.yaml). The builder and target have distinct RPM inventories; the [Docker input lock](locks/docker/almalinux-9.9-x86_64.json) records the stock, builder, base and result inventories, the signing-key hashes, and the bootstrap and runtime RPM hashes. The script does not modify the host checkout's lock.
 
-You need a Docker daemon that can run `linux/amd64` containers, Python 3 on the host, network access from the builder to the pinned upstream sources, and a local archive directory containing `keys/{epel,nodesource,gh-current}` and `rpms/*.rpm`. Supply the exact signed RPM additions for **stock → builder**, **stock → base**, and **base → result** from a trusted repository snapshot or saved RPM archive. The key files must match the locked hashes. The RPM archive is not shipped in Git: the script will list missing or changed inputs and stop, not resolve or install substitute packages. `--prepare-only` checks and provisions the stock, builder and base inventories but stops before payload build. It needs its own fresh output directory.
+**Build with Compose.** From this checkout, run the `release` service. No RPM archive, arguments to the service, or environment setup are needed with the default local Docker socket:
+
+```bash
+docker compose run --rm --build -T release
+```
+
+The service assembles a complete input snapshot in a temporary directory by downloading the exact RPMs listed in the [source manifest](locks/docker/almalinux-9.9-x86_64-sources.json) and copying the checked-in public signing keys. It checks the recorded hashes before invoking the release runner, which verifies RPM identities and signatures. Temporary inputs are removed; logs and sealed artifacts stay under `./.docker-release/run-*/build` (override the parent with `VWORKBENCH_RELEASE_DIR`). The image is tagged on the same Docker daemon. Add `--prepare-only` after `release` to check the inputs and provision the base and builder without building the payload.
+
+If an upstream moves an exact RPM, the service stops rather than substituting a newer one. You can set `VWORKBENCH_INPUT_SOURCE` to a trusted HTTPS snapshot serving `keys/{epel,nodesource,gh-current}` and `rpms/<name>-<version>-<release>.<arch>.rpm` (no epoch), or use a saved local archive:
+
+```bash
+docker compose run --rm --build -T \
+  -v /absolute/path/to/input-archive:/snapshot:ro \
+  -e VWORKBENCH_INPUT_SOURCE=/snapshot release
+```
+
+The snapshot must contain the exact signed RPM additions for **stock → builder**, **stock → base**, and **base → result**. Compose needs a local Unix-socket Docker daemon that can run `linux/amd64`, and the builder needs network access to the pinned upstream sources. If the daemon uses a different socket (e.g. rootless Docker), set `VWORKBENCH_DOCKER_SOCKET` to match the Docker context you're using. Only run this build service from a trusted checkout: access to the Docker socket gives it control over that daemon. The runtime and test services do not mount the socket.
+
+**Build without Compose.** If you have Python 3 on the host and a local archive, invoke the runner directly. The output directory must not already exist.
 
 ```bash
 # List the exact RPMs and keys to collect; this does not require Docker.

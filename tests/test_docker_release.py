@@ -1,7 +1,9 @@
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -20,6 +22,7 @@ class DockerReleaseInputsTest(unittest.TestCase):
     def test_image_pin_and_inventory_platforms(self):
         self.assertRegex(self.config['image'], r'^docker\.io/library/almalinux:9\.9@sha256:[0-9a-f]{64}$')
         self.assertRegex(self.config['image_id'], r'^sha256:[0-9a-f]{64}$')
+        self.assertRegex(self.config['platform_manifest'], r'^sha256:[0-9a-f]{64}$')
         self.assertEqual(self.config['platform'], 'linux/amd64')
         for name in ('stock', 'builder', 'base', 'result'):
             state = self.plan[name]
@@ -46,6 +49,20 @@ class DockerReleaseInputsTest(unittest.TestCase):
             self.assertIn(f'keys/{name}\t{digest}', header)
 
 
+    def test_default_sources_cover_every_locked_input(self):
+        plan_path = ROOT / self.config['release_inputs']
+        sources = json.loads(plan_path.with_name(f'{plan_path.stem}-sources.json').read_text())
+        stock, base, result, builder = (set(self.plan[k]['rpm']) for k in ('stock', 'base', 'result', 'builder'))
+        names = set()
+        for row in (base - stock) | (result - base) | (builder - stock):
+            name, evr, arch = row.split('\t')
+            if name != 'gpg-pubkey':
+                names.add(f'{name}-{evr.split(":", 1)[1]}.{arch}.rpm')
+        self.assertEqual(sources.keys(), names)
+        self.assertTrue(all(url.startswith('https://') for url in sources.values()))
+        for name, digest in self.plan['keys'].items():
+            self.assertEqual(hashlib.sha256((plan_path.parent / 'keys' / name).read_bytes()).hexdigest(), digest)
+
     def test_runner_cleans_up_container_created_before_start_failed(self):
         with tempfile.TemporaryDirectory(prefix='docker release fixture ') as temp:
             scratch = Path(temp)
@@ -56,7 +73,13 @@ class DockerReleaseInputsTest(unittest.TestCase):
             docker = scratch / 'docker'
             docker.write_text('''#!/bin/bash
 case $1 in
-    image) printf '%s linux/amd64\\n' "$MOCK_IMAGE_ID" ;;
+    image)
+        if [[ $USE_CONTAINERD == 1 && $3 != --platform ]]; then
+            printf 'index linux/amd64\\n'
+        else
+            printf '%s linux/amd64\\n' "$MOCK_IMAGE_ID"
+        fi
+        ;;
     run)
         test "$3" = --cidfile || exit 90
         echo fixture-container >"$4"
@@ -69,12 +92,14 @@ esac
 ''')
             docker.chmod(0o755)
             env = dict(os.environ, PATH=f'{scratch}:{os.environ["PATH"]}',
-                       MOCK_IMAGE_ID=self.config['image_id'], MOCK_CALLS=str(calls))
+                       MOCK_CALLS=str(calls))
             for keep in (False, True):
                 with self.subTest(keep_failed=keep):
                     out = scratch / f'output {keep}'
                     result = subprocess.run([str(ROOT / 'bin/build-deploy-docker.sh'), str(archive), str(out)],
-                                            env=dict(env, VWORKBENCH_KEEP_FAILED=str(int(keep))),
+                                            env=dict(env, VWORKBENCH_KEEP_FAILED=str(int(keep)),
+                                                     USE_CONTAINERD=str(int(keep)),
+                                                     MOCK_IMAGE_ID=self.config['platform_manifest' if keep else 'image_id']),
                                             capture_output=True, text=True, timeout=10)
                     self.assertEqual(result.returncode, 125, result.stdout + result.stderr)
                     self.assertIn('container created but failed to start', (out / 'run.log').read_text())
@@ -87,6 +112,36 @@ esac
                         calls.unlink()
                         self.assertFalse((out / 'builder-cid').exists())
                     self.assertFalse((out / 'image-id').exists())
+
+
+class ComposeInputCollectionTest(unittest.TestCase):
+    def test_copies_only_locked_paths_and_rejects_changed_bytes(self):
+        collect = runpy.run_path(str(ROOT / 'bin/compose-docker-release.py'))['collect']
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / 'archive'
+            for directory in ('keys', 'rpms'):
+                (archive / directory).mkdir(parents=True)
+            key = archive / 'keys/test'
+            rpm = archive / 'rpms/example-1.2-3.x86_64.rpm'
+            key.write_bytes(b'key')
+            rpm.write_bytes(b'rpm')
+            (archive / 'rpms/newer.rpm').touch()
+            plan = {'keys': {'test': hashlib.sha256(b'key').hexdigest()}}
+
+            def packages(_):
+                yield 'example\t2:1.2-3\tx86_64', hashlib.sha256(b'rpm').hexdigest()
+
+            staging = root / 'staging'
+            staging.mkdir()
+            collect(str(archive), staging, plan, packages)
+            self.assertEqual((staging / 'keys/test').read_bytes(), b'key')
+            self.assertEqual(list((staging / 'rpms').iterdir()), [staging / 'rpms' / rpm.name])
+            rpm.write_bytes(b'wrong rpm')
+            bad = root / 'bad'
+            bad.mkdir()
+            with self.assertRaisesRegex(ValueError, rf'{re.escape(rpm.name)}: SHA-256 mismatch'):
+                collect(str(archive), bad, plan, packages)
 
 
 class ComposeConfigTest(unittest.TestCase):

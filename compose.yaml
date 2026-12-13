@@ -11,6 +11,26 @@ x-workbench-runtime: &workbench-runtime
     - no-new-privileges:true
 
 services:
+  release:
+    profiles: [release]
+    build: ./docker/release
+    init: true
+    working_dir: /checkout
+    entrypoint: [python3, -B, /checkout/bin/compose-docker-release.py]
+    environment:
+      VWORKBENCH_INPUT_SOURCE: ${VWORKBENCH_INPUT_SOURCE:-}
+      VWORKBENCH_IMAGE: ${VWORKBENCH_IMAGE:-vworkbench:almalinux-9.9}
+      VWORKBENCH_DOCKER_BUILD_NETWORK: ${VWORKBENCH_DOCKER_BUILD_NETWORK:-bridge}
+      VWORKBENCH_KEEP_FAILED: ${VWORKBENCH_KEEP_FAILED:-0}
+    volumes:
+      - .:/checkout:ro
+      - ${VWORKBENCH_RELEASE_DIR:-./.docker-release}:/release
+      - type: bind
+        source: ${VWORKBENCH_DOCKER_SOCKET:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false
+
   workbench:
     <<: *workbench-runtime
     command: [idle]

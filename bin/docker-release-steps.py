@@ -226,15 +226,20 @@ with sync_playwright() as p:
         print('PASS installed Playwright Chromium and headless shell', flush=True)
 
 
+def required_rpms(plan):
+    stock, base, result, builder = (set(plan[label]['rpm']) for label in ('stock', 'base', 'result', 'builder'))
+    for row in sorted((base - stock) | (result - base) | (builder - stock)):
+        if not row.startswith('gpg-pubkey\t'):
+            yield row, plan['rpm_sha256'].get(row)
+
+
 def list_inputs(plan):
     print('Signing key path\tSHA-256')
     for name, sha in sorted(plan['keys'].items()):
         print(f'keys/{name}\t{sha}')
-    stock, base, result, builder = (set(plan[label]['rpm']) for label in ('stock', 'base', 'result', 'builder'))
     print('\nRPM name\tEpoch:version-release\tArchitecture\tSHA-256')
-    for row in sorted((base - stock) | (result - base) | (builder - stock)):
-        if not row.startswith('gpg-pubkey\t'):
-            print(f'{row}\t{plan["rpm_sha256"].get(row, "trusted signature required")}')
+    for row, sha in required_rpms(plan):
+        print(f'{row}\t{sha or "trusted signature required"}')
 
 
 def main():

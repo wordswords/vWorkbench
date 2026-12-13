@@ -32,13 +32,14 @@ with open(sys.argv[1]) as source:
     config = json.load(source)['docker'][sys.argv[2]]
 assert re.fullmatch(r'docker\.io/library/almalinux:9\.9@sha256:[0-9a-f]{64}', config['image'])
 assert config['version'] == '9.9' and config['platform'] == 'linux/amd64'
-assert re.fullmatch(r'sha256:[0-9a-f]{64}', config['image_id'])
+for field in ('image_id', 'platform_manifest'):
+    assert re.fullmatch(r'sha256:[0-9a-f]{64}', config[field])
 assert re.fullmatch(r'locks/docker/[a-zA-Z0-9._-]+\.json', config['release_inputs'])
-print(*(config[k] for k in ('image', 'platform', 'image_id', 'release_inputs')), sep='\n')
+print(*(config[k] for k in ('image', 'platform', 'image_id', 'platform_manifest', 'release_inputs')), sep='\n')
 PY
 )
-[[ ${#config[@]} == 4 ]] || { echo 'Invalid locked Docker configuration' >&2; exit 2; }
-read -r image platform image_id plan <<< "${config[*]}"
+[[ ${#config[@]} == 5 ]] || { echo 'Invalid locked Docker configuration' >&2; exit 2; }
+read -r image platform image_id platform_manifest plan <<< "${config[*]}"
 mkdir -- "$2"
 out=$(cd -- "$2" && pwd -P)
 exec > >(tee -a "$out/run.log") 2>&1
@@ -64,11 +65,17 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Verify both the registry manifest reference and the selected platform's image ID.
+# The classic store reports a config ID; the containerd store reports a
+# manifest ID. Both pins describe the same image from the pinned registry index.
 if ! docker image inspect "$image" >/dev/null 2>&1; then
     docker pull --platform "$platform" "$image"
 fi
-[[ $(docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' "$image") == "$image_id $platform" ]]
+inspect_fmt='{{.Id}} {{.Os}}/{{.Architecture}}'
+if [[ $(docker image inspect --format "$inspect_fmt" "$image") != "$image_id $platform" ]] &&
+   [[ $(docker image inspect --platform "$platform" --format "$inspect_fmt" "$image") != "$platform_manifest $platform" ]]; then
+    echo 'Locked Docker image identity or platform mismatch' >&2
+    exit 1
+fi
 start() {
     # The build's isolated smoke tests and the deployer's RPM transaction both
     # need unshare. Only use these settings on dedicated test containers.
