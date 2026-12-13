@@ -1,28 +1,9 @@
 #!/usr/bin/env bash
-# Install aider and its browser-automation backend for keyboard-driven coding.
-
+# Install Aider and the Python Playwright package; browser builds are separate.
 set -euo pipefail
 
-readonly DOTFILES_DIR="${HOME}/.dotfiles"
-
-sudo dnf update -y
-sudo dnf install -y \
-  git \
-  curl \
-  wget \
-  tar \
-  gzip \
-  unzip \
-  openssh-clients \
-  ca-certificates \
-  procps-ng \
-  findutils
-
-# Install aider.
-curl -LsSf https://aider.chat/install.sh | sh
-
-# Install Playwright for aider's browser automation.
-"${DOTFILES_DIR}/bin/install-playwrite-for-aider.sh"
-
-# Expose the aider wrapper so `aider` resolves to the keyboard-driven front-end.
-export aider="${DOTFILES_DIR}/bin/aider-wrapper.sh"
+bin_dir="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+# shellcheck source=bin/python-env-common.sh
+source "$bin_dir/python-env-common.sh"
+"$bin_dir/install-uv.sh"
+vwb_install_tool aider-chat aider

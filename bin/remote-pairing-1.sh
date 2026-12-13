@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+
+# Fail closed until this installer's full dependency set is locked.
+exec python3 "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/deploy-lock.py" block bin/remote-pairing-1.sh
 #
 # Prepare the local machine for a remote screen-sharing/training session:
 # install openssh-server and screen, enable multiuser screen sharing, and

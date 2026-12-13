@@ -2,16 +2,44 @@
 # Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
 # Initialization code that may require console input (password prompts, [y/n]
 # confirmations, etc.) must go above this block; everything else may go below.
-. ~/.p10k.zsh
-set +x
-export GPG_TTY=$(tty)
-# Path to your oh-my-zsh installation.
-export ZSH=~/.oh-my-zsh
-# Set name of the theme to load.
-# Look in ~/.oh-my-zsh/themes/
-# Optionally, if you set this to "random", it'll load a random theme each
-# time that oh-my-zsh is loaded.
+if [[ -r ~/.p10k.zsh ]]; then
+    . ~/.p10k.zsh
+fi
+if [[ -t 0 ]]; then
+    export GPG_TTY=$(tty)
+fi
+# Path to your Oh My Zsh installation and the theme to load.
 ZSH_THEME="powerlevel10k/powerlevel10k"
+export ZSH=~/.oh-my-zsh
+if [[ -f "$HOME/.local/share/vworkbench/current/oh-my-zsh/oh-my-zsh.sh" ]]; then
+    export ZSH="$HOME/.local/share/vworkbench/current/oh-my-zsh"
+    # Shell startup must not change files in a sealed release.
+    ZSH_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/vworkbench/oh-my-zsh"
+    (umask 077; mkdir -p -- "$ZSH_CACHE_DIR/completions")
+    # Powerlevel10k compiles sources next to its installation. Give it a
+    # per-release cache copy so that interactive startup cannot change the seal.
+    () {
+        local theme="$ZSH/custom/themes/powerlevel10k" stage target
+        local version_dir=${ZSH:A:h}
+        target="$ZSH_CACHE_DIR/powerlevel10k-${version_dir:t}"
+        if [[ ! -r $target/powerlevel10k.zsh-theme && -r $theme/powerlevel10k.zsh-theme ]]; then
+            if stage=$(mktemp -d -- "$ZSH_CACHE_DIR/.powerlevel10k.XXXXXXXX"); then
+                if cp -R -- "$theme/." "$stage/"; then
+                    # Rename the complete tree. Another login may have already won.
+                    mv -T -- "$stage" "$target" 2>/dev/null
+                fi
+                [[ ! -d $stage ]] || rm -rf -- "$stage"
+            fi
+        fi
+        if [[ -r $target/powerlevel10k.zsh-theme ]]; then
+            typeset -g POWERLEVEL9K_INSTALLATION_DIR="$target"
+            # Don't download an unsealed gitstatus binary at first login.
+            typeset -g GITSTATUS_AUTO_INSTALL=0
+        else
+            ZSH_THEME=''
+        fi
+    }
+fi
 # Uncomment the following line to use case-sensitive completion.
 # CASE_SENSITIVE="true"
 # Uncomment the following line to use hyphen-insensitive completion. Case
@@ -46,25 +74,13 @@ HIST_STAMPS="dd.mm.yyyy"
 # User configuration
 # export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 # export MANPATH="/usr/local/man:$MANPATH"
-source $ZSH/oh-my-zsh.sh
-# You may need to manually set your language environment
-# [START] lang CONFIG
-export LANG=en_GB.UTF-8
-export LANGUAGE=
-export LC_CTYPE="en_GB.UTF-8"
-export LC_NUMERIC="en_GB.UTF-8"
-export LC_TIME="en_GB.UTF-8"
-export LC_COLLATE="en_GB.UTF-8"
-export LC_MONETARY="en_GB.UTF-8"
-export LC_MESSAGES="en_GB.UTF-8"
-export LC_PAPER="en_GB.UTF-8"
-export LC_NAME="en_GB.UTF-8"
-export LC_ADDRESS="en_GB.UTF-8"
-export LC_TELEPHONE="en_GB.UTF-8"
-export LC_MEASUREMENT="en_GB.UTF-8"
-export LC_IDENTIFICATION="en_GB.UTF-8"
-export LC_ALL=
-# [END] lang CONFIG
+plugins=(bundler docker git npm python z zsh-autosuggestions zsh-syntax-highlighting)
+zstyle ':omz:update' mode disabled
+if [[ -r $ZSH/oh-my-zsh.sh ]]; then
+    source "$ZSH/oh-my-zsh.sh"
+fi
+# Respect the caller's locale; minimal AlmaLinux provides C.UTF-8.
+export LANG=${LANG:-C.UTF-8}
 # Preferred editor for local and remote sessions
 export EDITOR=vim
 export GIT_EDITOR=vim
@@ -80,64 +96,86 @@ export SSH_KEY_PATH="~/.ssh/id_rsa.pub"
 # Example aliases
 # alias zshconfig="mate ~/.zshrc"
 # alias ohmyzsh="mate ~/.oh-my-zsh"
-plugins=(
-  bundler
-  docker
-  git
-  npm
-  python
-  zsh-autosuggestions
-  zsh-syntax-highlighting
-  zsh-z
-)
 export LSCOLORS=gxfxbEaEBxxEhEhBaDaCaD
-source ~/.oh-my-zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
-source ~/.oh-my-zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
 bindkey '≠' autosuggest-accept
-# zsh-z
-autoload -U compinit && compinit
 zstyle ':completion:*' menu select
-source ~/.oh-my-zsh/plugins/z/z.plugin.zsh
 ## [-- OMZ Config --]
 ## [++ PATHS ++]
-export PATH="/usr/local/bin:/bin:/usr/bin:${HOME}/bin:${HOME}/.local/bin:${HOME}/go/bin:/usr/games:/home/david/.cargo/bin:/snap/bin"
+typeset -U path PATH
+path=("$HOME/.local/share/vworkbench/current/bin" "$HOME/.local/share/vworkbench/bin" "$HOME/bin" "$HOME/.local/bin" $path "$HOME/go/bin" /usr/games "$HOME/.cargo/bin" /snap/bin)
+_vwb_desktop_target=almalinux
+_vwb_kernel=$(uname -r)
+if [[ ${(L)_vwb_kernel} == *microsoft* ]]; then
+    _vwb_desktop_target=wsl2
+fi
+_vwb_desktop_bin="$HOME/.local/share/vworkbench/desktop/$_vwb_desktop_target/current/bin"
+[[ -d $_vwb_desktop_bin ]] && path=("$_vwb_desktop_bin" $path)
+unset _vwb_desktop_target _vwb_desktop_bin _vwb_kernel
+[[ -n ${VIRTUAL_ENV:-} ]] && path=("$VIRTUAL_ENV/bin" $path)
 export SECURE_DIR="${HOME}/.secure"
 ## [-- PATHS --]
-## [++ SOURCE EMPLOYER-SPECIFIC SETTINGS ++]
-set -o extendedglob
-for f (~/.dotfiles/SECRETS/**/^*("~"|dpkg-(dist|old|new)|.(tmp|back|bak))(N.))  . $f 2>/dev/null
-set +o extendedglob
-## [-- SOURCE EMPLOYER-SPECIFIC SETTINGS --]
+[[ -r "$HOME/.zsh_aliases" ]] && source "$HOME/.zsh_aliases"
 ## [++ ALACRITTY CONFIG PATH ++]
 export XDG_CONFIG_HOME="${HOME}/.config"
 ## [-- ALACRITTY CONFIG PATH --]
 ## [++ ALIASES ++]
-( which jira >/dev/null 2>/dev/null ) && alias board="jira sprint list -s~Done" && alias issues="jira issue list -a$(jira me) -s~Done"
-alias aider="aider --model deepseek/deepseek-chat --architect --editor-edit-format whole"
-alias bat="batcat"
-alias blameline='~/.dotfiles/bin/git-better-blame.sh'
+if (( $+commands[jira] )); then
+    alias board='jira sprint list -s~Done'
+    issues() {
+        local assignee
+        assignee=$(jira me) || return
+        jira issue list -a "$assignee" -s~Done
+    }
+fi
+if [[ -x $HOME/.dotfiles/bin/aider-wrapper.sh ]]; then
+    alias aider='"$HOME/.dotfiles/bin/aider-wrapper.sh"'
+fi
+if (( ! $+commands[bat] && $+commands[batcat] )); then
+    alias bat=batcat
+fi
+if [[ -x $HOME/.dotfiles/bin/git-better-blame.sh ]]; then
+    alias blameline='"$HOME/.dotfiles/bin/git-better-blame.sh"'
+fi
 alias colours='for i in {0..255}; do print -Pn "%K{$i}  %k%F{$i}${(l:3::0:)i}%f " ${${(M)$((i%6)):#3}:+$'\n'}; done;'
 alias externalip="curl https://ifconfig.co/json ; echo"
-alias firefox="/snap/bin/firefox"
+
 alias grep="grep --color"
 alias hq="ssh -p608 david@hq.davidcraddock.net"
 alias backerupper="ssh -i ~/.ssh/backerupper david@192.168.1.135"
-alias iostat="pcp iostat"
+if (( $+commands[pcp] )); then
+    alias iostat='pcp iostat'
+fi
 alias l='ls -CF'
 alias la='ls -A'
 alias ll='ls -alF'
 alias ls="ls --color"
 alias path="echo \"$PATH\" | tr \":\" \"\n\" | nl"
-alias pbcopy='xclip -selection clipboard'
-alias pbpaste='xclip -selection clipboard -o'
+if (( $+commands[win32yank] )); then
+    alias pbcopy='win32yank -i'
+    alias pbpaste='win32yank -o'
+elif [[ -n ${DISPLAY:-} ]] && (( $+commands[xclip] )); then
+    alias pbcopy='xclip -selection clipboard'
+    alias pbpaste='xclip -selection clipboard -o'
+fi
 alias please='sudo $(fc -ln -1)'
-alias ports="sudo netstat -tlpun | sort -t: -k2 -n"
-alias vi="vim -u NONE"
-alias top="htop"
-alias zshconfig="vim ~/.dotfiles/.zshrc && ~/.dotfiles/bin/deploy-zshrc.sh"
+ports() {
+    if (( $+commands[ss] )); then
+        ss -lntu "$@"
+    elif (( $+commands[netstat] )); then
+        netstat -tlun "$@"
+    else
+        print -u2 'ports needs ss (iproute) or netstat (net-tools); neither is part of core.'
+        return 127
+    fi
+}
+alias vi='vim -u NONE'
+if (( $+commands[htop] )); then
+    alias top=htop
+fi
+alias zshconfig='vim "$HOME/.dotfiles/.zshrc"'
 alias todo="tod list view --project Important | less"
 alias gissues="gh issue list"
-alias glogin="gh auth login"4
+alias glogin="gh auth login"
 alias quicknmap="nmap -vv --min-rate 5000 -p- "
 
 ## [-- ALIASES --]
@@ -146,43 +184,43 @@ export GO111MODULE=on
 ## [-- Required for Golang install syntax --]
 ## [++ McFly Initialization ++]
 export MCFLY_KEY_SCHEME=vim
-(&>/dev/null eval "$(mcfly init zsh)" 2> /dev/null &)
+if [[ -t 0 && -t 1 ]] && (( $+commands[mcfly] )); then
+    eval "$(mcfly init zsh)"
+fi
 ## [-- McFly Initialization --]
-## [++ Powerlevel10k prompt configuration ++]
-source ~/.p10k.zsh
 fpath=(~/.zsh.d/ $fpath)
-## [-- Powerlevel10k prompt configuration --]
-## [++ VISIBLE COMMANDS RUN ON EVERY INTERACTIVE SHELL ++]
-updatedotfiles
-fortuneprint
-ttyprint
-tmuxsessionsprint
-screensessionsprint
-extipprint
-getweather
-echo "\n"
-checkruns
-checkdiskspace
-echo '' # BLANK LINE
-## [-- VISIBLE COMMANDS RUN ON EVERY INTERACTIVE SHELL --]
-#zprof #- Uncomment this to profile zsh startup
-
-export TERM=xterm-256color
+if [[ -t 0 && -t 1 ]]; then
+    fortuneprint
+    ttyprint
+    tmuxsessionsprint
+    screensessionsprint
+fi
+# External IP lookup is opt-in; shell startup must not need the network.
+if [[ ${VWORKBENCH_SHOW_EXTERNAL_IP:-0} == 1 && -t 0 && -t 1 ]]; then
+    extipprint
+fi
 
 # Generated for envman. Do not edit.
 [ -s "$HOME/.config/envman/load.sh" ] && source "$HOME/.config/envman/load.sh"
 
-[ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
+_vwb_fzf="$HOME/.local/share/vworkbench/current/bin/fzf"
+if [[ -t 0 && -t 1 ]]; then
+    if [[ -x $_vwb_fzf ]]; then
+        source <("$_vwb_fzf" --zsh)
+    elif [[ -f ~/.fzf.zsh ]]; then
+        source ~/.fzf.zsh
+    fi
+fi
+unset _vwb_fzf
 
-# Prefer Python 3.12 over the system 3.9 default
-alias python=python3.12
-alias python3=python3.12
-alias pip=pip3.12
-alias pip3=pip3.12
-export PATH=/usr/lib/wsl/lib:$PATH
-export CUDA_HOME=/usr/local/cuda-13.4
-export PATH="$CUDA_HOME/bin:$PATH"
-export LD_LIBRARY_PATH="$CUDA_HOME/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-
-# opencode
-export PATH=/home/david/.opencode/bin:$PATH
+[[ -d /usr/lib/wsl/lib ]] && path=(/usr/lib/wsl/lib $path)
+_vwb_cuda=${CUDA_HOME:-/usr/local/cuda-13.4}
+if [[ -d $_vwb_cuda/bin ]]; then
+    export CUDA_HOME=$_vwb_cuda
+    path=("$CUDA_HOME/bin" $path)
+    export LD_LIBRARY_PATH="$CUDA_HOME/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+unset _vwb_cuda
+if [[ -d $HOME/.opencode/bin ]]; then
+    path=("$HOME/.opencode/bin" $path)
+fi

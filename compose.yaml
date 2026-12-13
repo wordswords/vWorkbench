@@ -1,0 +1,30 @@
+x-workbench-runtime: &workbench-runtime
+  image: ${VWORKBENCH_IMAGE:-vworkbench:almalinux-9.9}
+  platform: linux/amd64
+  pull_policy: never
+  init: true
+  user: workbench
+  working_dir: /home/workbench
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  workbench:
+    <<: *workbench-runtime
+    command: [idle]
+    stdin_open: true
+    tty: true
+    healthcheck:
+      test: [CMD, /home/workbench/.local/share/vworkbench/current/bin/vim, --version]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  test:
+    <<: *workbench-runtime
+    profiles: [test]
+    network_mode: none
+    command: [test]
+    shm_size: 256m

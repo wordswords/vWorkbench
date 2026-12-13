@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+
+# Fail closed until this installer's full dependency set is locked.
+exec python3 "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/deploy-lock.py" block bin/install-hardinfo2-for-almalinux.sh
 #
 # install_hardinfo2_almalinux.sh
 # Builds and installs HardInfo2 (https://github.com/hardinfo2/hardinfo2) on AlmaLinux

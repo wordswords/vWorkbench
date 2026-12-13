@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+
+# Fail closed until this installer's full dependency set is locked.
+exec python3 "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/deploy-lock.py" block bin/install-erlang-almalinux.sh
 # Build and install Erlang/OTP from source on AlmaLinux 10.
 # Usage: sudo ./install_erlang_almalinux10.sh [OTP_VERSION] [INSTALL_PREFIX]
 # Example: sudo ./install_erlang_almalinux10.sh 29.0.5 /opt/erlang/29.0.5

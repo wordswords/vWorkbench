@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+
+# Fail closed until this installer's full dependency set is locked.
+exec python3 "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/deploy-lock.py" block bin/install-ffmpeg-almalinux.sh
 #
 # Build upstream FFmpeg on AlmaLinux 9.x or 10.x (tested through AlmaLinux 10.2).
 #

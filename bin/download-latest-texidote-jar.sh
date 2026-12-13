@@ -2,13 +2,9 @@
 set -euo pipefail
 IFS=$'\n\t'
 
-# TEXIDOTE_VERSION can be set via the environment (exported by deploy.sh).
-TEXIDOTE_VERSION="${TEXIDOTE_VERSION:-0.8.3}"
-
-readonly DOTFILES_DIR="${HOME}/.dotfiles"
-TARGET="${DOTFILES_DIR}/textidote.jar"
-
-rm -f "${TARGET}"
-wget -O "${TARGET}" \
-    "https://github.com/sylvainhalle/textidote/releases/download/v${TEXIDOTE_VERSION}/textidote.jar"
-chmod 700 "${TARGET}"
+bin_dir="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+file="$(mktemp -- "$bin_dir/../.textidote.XXXXXXXX")"
+trap 'rm -f -- "$file"' EXIT
+python3 "$bin_dir/deploy-lock.py" fetch-artifact texidote "$file"
+chmod 700 "$file"
+mv -fT -- "$file" "$bin_dir/../textidote.jar"

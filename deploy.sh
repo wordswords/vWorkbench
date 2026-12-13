@@ -1,36 +1,38 @@
 #!/usr/bin/env bash
-# Repeatable deploy script for the latest version of vWorkbench.
-#
-# To upgrade, `git pull` the vWorkbench directory and re-run this script.
-# It avoids needless duplication (e.g. re-downloading unchanged files).
-
+# Deploy only dependencies with an enforceable lock, never refresh it implicitly.
 set -euo pipefail
-
-readonly DOTFILES_DIR="$HOME/.dotfiles"
-
-# ---------------------------------------------------------------------------
-# Centralised version pins.
-#
-# Change these values to have the corresponding tool downloaded and built at a
-# different version. They are exported so the deploy stages (and the bin/*
-# scripts they invoke) can pick them up via ${VIM_VERSION:-default} etc.
-# ---------------------------------------------------------------------------
-export VIM_VERSION="9.2.0272"
-export ERLANG_OTP_VERSION="29.0.5"
-export ELIXIR_VERSION="1.20.4"
-export PYTHON_VERSION="3.12.0"
-export TEXIDOTE_VERSION="0.8.3"
-export ADOM_VERSION="3.3.3"
-export JIRA_CLI_GO_VERSION="go1.19"
-
-# Refresh the dotfiles repository, then run each deploy stage in order.
-(
-    cd "${DOTFILES_DIR}"
-    git pull
-)
-
-"${DOTFILES_DIR}/deploy-part-0.zsh" # prerequisite packages install
-"${DOTFILES_DIR}/deploy-part-1.sh"  # oh-my-zsh install
-"${DOTFILES_DIR}/deploy-part-2.sh"  # all other customisations
-
-echo "Done."
+root="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+lock="$root/bin/deploy-lock.py"
+case "${1:---check}" in
+    --check)
+        if (( $# > 1 )); then
+            shift
+            exec python3 "$root/bin/deploy-full.py" full "$@" --check
+        fi
+        exec python3 "$lock" check
+        ;;
+    build-payload)
+        shift
+        exec python3 "$root/bin/build-payload.py" "$@"
+        ;;
+    desktop-wsl2|desktop-almalinux)
+        target=${1#desktop-}
+        shift
+        exec python3 "$root/bin/deploy-desktop.py" "$target" "$@"
+        ;;
+    capture-base|full-spec|stage-rpms|seal-full|full)
+        exec python3 "$root/bin/deploy-full.py" "$@"
+        ;;
+    capture|resolve-python|git-group|checkout|version)
+        exec python3 "$lock" "$@"
+        ;;
+    python-tools)
+        "$root/bin/install-python-tools.sh"
+        "$root/bin/install-yt-clip.sh"
+        "$root/bin/deploy-vibe-coding-tools.sh"
+        ;;
+    *)
+        echo "Usage: $0 [--check [PROFILE BUNDLE] | capture-base [--name NAME [--write]] | full-spec BASE RESULT | build-payload BUNDLE BASE RESULT | stage-rpms BASE RESULT BUNDLE | seal-full PROFILE BUNDLE [--write] | full PROFILE BUNDLE | desktop-{wsl2,almalinux} [PROFILE BUNDLE [--check]] | capture [--host] [--remote] [--write] | resolve-python PROFILE PYTHON [--write] | git-group GROUP | checkout NAME DEST | version NAME | python-tools]" >&2
+        exit 2
+        ;;
+esac

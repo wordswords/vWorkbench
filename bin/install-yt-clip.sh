@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
+# Install the yt-dlp command used by the Fabric video helpers.
 set -euo pipefail
-IFS=$'\n\t'
 
-python3 -m pip install -U --pre "yt-dlp[default]" --break-system-packages
-
+bin_dir="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+# shellcheck source=bin/python-env-common.sh
+source "$bin_dir/python-env-common.sh"
+"$bin_dir/install-uv.sh"
+vwb_install_tool yt-dlp yt-dlp

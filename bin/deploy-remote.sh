@@ -1,100 +1,61 @@
 #!/usr/bin/env bash
-#
-# Copy the local public SSH key to a given host and register a shell
-# function alias in ~/.zsh_aliases and ~/.bash_aliases for keyed login.
-
+# Install one public SSH key and register a local shell function for login.
 set -euo pipefail
-IFS=$'\n\t'
-
-readonly BASH_ALIASES_FILE="$HOME/.bash_aliases"
-readonly ZSH_ALIASES_FILE="$HOME/.zsh_aliases"
 
 usage() {
-    echo "Usage: $0 [host] [alias]" >&2
-    echo "  host   Hostname or IP of the target machine." >&2
-    echo "  alias  Short, memorable name for the login function." >&2
+    echo "Usage: $0 [-i PUBLIC_KEY.pub] [HOST ALIAS]" >&2
+    exit 2
+}
+
+public_key="$HOME/.ssh/id_rsa.pub"
+while getopts ':i:' opt; do
+    case "$opt" in
+        i) public_key=$OPTARG ;;
+        *) usage ;;
+    esac
+done
+shift "$((OPTIND - 1))"
+
+case $# in
+    0)
+        read -r -p "Remote hostname or IP (as ${USER}): " host
+        read -r -p 'Local login alias: ' alias_name
+        read -r -p "Install the public key on ${USER}@${host}? [y/N] " answer
+        [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]] || exit 0
+        ;;
+    2)
+        host=$1
+        alias_name=$2
+        ;;
+    *) usage ;;
+esac
+
+# Restrict all values that will appear in generated shell code.
+if [[ ! "$alias_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ||
+      ! "${USER}" =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ||
+      ! "$host" =~ ^([a-zA-Z0-9][a-zA-Z0-9.-]*|[a-fA-F0-9]*:[a-fA-F0-9:]+)$ ]]; then
+    echo 'Invalid hostname, username, or shell function name.' >&2
+    exit 2
+fi
+if [[ "$public_key" == *.pub && -f "$public_key" && -r "$public_key" ]]; then
+    mapfile -n 2 -t key_lines < "$public_key"
+else
+    key_lines=()
+fi
+if (( ${#key_lines[@]} != 1 )) || [[ ! "${key_lines[0]}" =~ ^(ssh-|ecdsa-|sk-) ]] ||
+      ! ssh-keygen -l -f "$public_key" >/dev/null 2>&1; then
+    echo "Not a readable SSH public key: $public_key" >&2
     exit 1
-}
+fi
 
-confirm() {
-    local prompt=$1
-    local answer
-    read -r -p "${prompt} (y/N) " answer
-    [[ "${answer}" =~ ^[Yy] ]]
-}
+destination="${USER}@${host}"
+ssh-copy-id -i "$public_key" -- "$destination"
 
-set_alias_from_args() {
-    if (($# == 2)); then
-        HOST_TO_DEPLOY=$1
-        ALIAS=$2
-    elif (($# != 0)); then
-        usage
+umask 077
+printf -v alias_line '%s () { command ssh -t %q "$@"; }' "$alias_name" "$destination"
+for file in "$HOME/.bash_aliases" "$HOME/.zsh_aliases"; do
+    if ! grep -Fxq -- "$alias_line" "$file" 2>/dev/null; then
+        printf '\n%s\n' "$alias_line" >>"$file"
     fi
-}
-
-read_alias_interactively() {
-    echo "Hostname or IP address of machine to deploy to (must have a user account named ${USER} already set up):"
-    read -r HOST_TO_DEPLOY
-
-    echo
-    echo "Current list of aliases:"
-    cat "${BASH_ALIASES_FILE}"
-
-    echo
-    echo "Pick a short, memorable, unique bash and zsh alias for this new host:"
-    read -r ALIAS
-
-    if confirm "Deploy to ${USER}@${HOST_TO_DEPLOY} with alias '${ALIAS}'?"; then
-        echo "Proceeding.."
-    else
-        echo "Quitting.."
-        exit 0
-    fi
-}
-
-deploy_ssh_key() {
-    rsync -ave ssh "$HOME/.ssh" "${USER}@${HOST_TO_DEPLOY}:~/"
-    rsync -ave ssh "${BASH_ALIASES_FILE}" "${USER}@${HOST_TO_DEPLOY}:~/"
-
-    ssh "${USER}@${HOST_TO_DEPLOY}" "mkdir -p ~/.ssh"
-    ssh "${USER}@${HOST_TO_DEPLOY}" 'cat >> ~/.ssh/authorized_keys' < "$HOME/.ssh/id_rsa.pub"
-    ssh "${USER}@${HOST_TO_DEPLOY}" "chmod 700 ~/.ssh; chmod 640 ~/.ssh/authorized_keys"
-}
-
-append_alias() {
-    local alias_line
-    alias_line="${ALIAS} () { /usr/bin/env ssh -t ${USER}@${HOST_TO_DEPLOY} \"\$@\" ; }"
-
-    printf '%s\n' "${alias_line}" >> "${BASH_ALIASES_FILE}"
-    printf '%s\n' "${alias_line}" >> "${ZSH_ALIASES_FILE}"
-}
-
-deduplicate_file() {
-    local file=$1
-    local tmp
-    tmp="$(mktemp)"
-    sort -u "${file}" -o "${tmp}"
-    mv "${tmp}" "${file}"
-}
-
-main() {
-    set_alias_from_args "$@"
-    if [[ -z "${HOST_TO_DEPLOY:-}" ]]; then
-        read_alias_interactively
-    fi
-
-    deploy_ssh_key
-    append_alias
-    deduplicate_file "${BASH_ALIASES_FILE}"
-    deduplicate_file "${ZSH_ALIASES_FILE}"
-
-    echo
-    echo "New list of your aliases:"
-    cat "${ZSH_ALIASES_FILE}"
-
-    echo
-    echo "Completed. Ready to try new alias: ${ALIAS}. Press any key to continue.."
-    read -r answer
-}
-
-main "$@"
+done
+printf 'Public key installed. Open a new shell and run %s to connect.\n' "$alias_name"

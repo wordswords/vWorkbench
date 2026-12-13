@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+
+# Fail closed until this installer's full dependency set is locked.
+exec python3 "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/deploy-lock.py" block bin/install-elixir-almalinux.sh
 # Install a prebuilt Elixir release for a given Erlang/OTP install.
 #
 # Erlang/OTP is installed to a versioned prefix (e.g. /opt/erlang/29.0.5) by

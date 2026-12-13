@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
+
+# Fail closed until this installer's full dependency set is locked.
+exec python3 "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/deploy-lock.py" block bin/install-playwrite-for-aider.sh
 set -Eeuo pipefail
 
-VENV_DIR="${HOME}/aider-venv"
-PYTHON_BIN="${PYTHON_BIN:-python3}"
-AIDER_PKG="aider-chat[playwright]"
+bin_dir="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+# shellcheck source=bin/python-env-common.sh
+source "$bin_dir/python-env-common.sh"
 
 log() {
   printf '\n[%s] %s\n' "$(date '+%F %T')" "$*"
@@ -35,9 +38,6 @@ install_system_packages() {
   if [[ "${PKG_MGR}" == "apt" ]]; then
     sudo apt update
     sudo apt install -y \
-      python3 \
-      python3-pip \
-      python3-venv \
       git \
       curl \
       ca-certificates \
@@ -66,9 +66,6 @@ install_system_packages() {
   else
     # dnf/yum packages (existing)
     sudo "${PKG_MGR}" install -y \
-      python3 \
-      python3-pip \
-      python3-virtualenv \
       git \
       curl \
       ca-certificates \
@@ -95,56 +92,20 @@ install_system_packages() {
   fi
 }
 
-create_venv() {
-  log "Creating virtual environment at ${VENV_DIR}"
-  if [[ "${PKG_MGR}" == "apt" ]]; then
-    "${PYTHON_BIN}" -m venv "${VENV_DIR}"
-  else
-    # For dnf/yum, use virtualenv if python3-venv isn't available
-    if ! "${PYTHON_BIN}" -m venv --help >/dev/null 2>&1; then
-      python3 -m virtualenv "${VENV_DIR}"
-    else
-      "${PYTHON_BIN}" -m venv "${VENV_DIR}"
-    fi
-  fi
-  # shellcheck disable=SC1090
-  source "${VENV_DIR}/bin/activate"
-}
-
-upgrade_packaging_tools() {
-  log "Upgrading setuptools/wheel"
-  # Upgrade setuptools and wheel, but NOT pip: aider pins a specific pip
-  # version (e.g. pip==25.1.1), and force-upgrading it to the latest causes a
-  # resolver conflict on every run. Let aider resolve pip itself.
-  python -m pip install --upgrade setuptools wheel
-}
-
 install_aider_and_playwright() {
-  log "Installing Aider with Playwright support"
-  python -m pip install --upgrade "${AIDER_PKG}"
-}
-
-install_browser() {
-  log "Installing Playwright Chromium"
-  # Install Chromium browser binary only
-  # System dependencies are already installed via install_system_packages()
-  python -m playwright install chromium
+  log "Installing Aider with Playwright in its uv tool environment"
+  "$bin_dir/install-uv.sh"
+  vwb_uv_tool install --python 3.12 --with playwright 'aider-chat[playwright]'
+  local tools_dir
+  tools_dir="$(vwb_uv_tool dir)"
+  aider_python="$tools_dir/aider-chat/bin/python"
+  "$aider_python" -m playwright install chromium
 }
 
 verify_install() {
-  log "Verifying installation"
-
-  echo "Python: $(command -v python)"
-  echo "Pip:    $(command -v pip)"
-  echo "Aider:  $(command -v aider || true)"
-
-  python --version
-  pip --version
-  python -m playwright --version
-  aider --version || true
-
-  log "Testing Playwright import"
-  python - <<'PY'
+  "$VWB_TOOL_BIN/aider" --version
+  log "Testing Playwright import and Chromium launch"
+  "$aider_python" - <<'PY'
 from playwright.sync_api import sync_playwright
 print("Playwright Python import OK")
 with sync_playwright() as p:
@@ -156,31 +117,13 @@ with sync_playwright() as p:
 PY
 }
 
-print_next_steps() {
-  cat <<EOF
-
-Installation complete.
-
-To use Aider in this environment later, run:
-  source "${VENV_DIR}/bin/activate"
-  aider
-
-If Aider ever says Playwright is missing, make sure you launched Aider from:
-  ${VENV_DIR}
-
-EOF
-}
-
 main() {
   require_root_sudo
   detect_pkg_manager
   install_system_packages
-  create_venv
-  upgrade_packaging_tools
   install_aider_and_playwright
-  install_browser
   verify_install
-  print_next_steps
+  printf '\nRun %s/aider-wrapper.sh to start Aider.\n' "$bin_dir"
 }
 
 main "$@"

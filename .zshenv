@@ -2,6 +2,12 @@
 
 export USE_HARD_LINKS=false
 
+# Make sealed commands available to scripts as well as interactive shells.
+typeset -U path PATH
+if [[ -d $HOME/.local/share/vworkbench/current/bin ]]; then
+    path=("$HOME/.local/share/vworkbench/current/bin" $path)
+fi
+
 syncnotes() {
     ~/bin/joplin sync
 }
@@ -20,9 +26,10 @@ updatedotfiles() {
 autoload -Uz updatedotfiles
 
 fortuneprint() {
-    echo "\n"
-    echo -e "[-- \e[0;36m$(/usr/local/games/fortune)\e[0m --]"
-    echo "\n"
+    local tool="$HOME/.local/share/vworkbench/current/bin/fortune" message
+    [[ -x $tool ]] || return 0
+    message=$("$tool") || return 0
+    printf '\n[-- \033[0;36m%s\033[0m --]\n\n' "$message"
 }
 autoload -Uz fortuneprint
 
@@ -38,26 +45,29 @@ autoload -Uz gissueview
 
 extipprint() {
     echo "[-- External IP location:"
-    curl https://ifconfig.co/json 2>/dev/null | grep country_iso
-    curl https://ifconfig.co/json 2>/dev/null | grep asn_org
+    curl -fsS --connect-timeout 2 --max-time 4 https://ifconfig.co/json 2>/dev/null |
+        grep -E 'country_iso|asn_org'
     echo " --]"
 }
 autoload -Uz extipprint
 
 tmuxsessionsprint() {
-    echo "[-- Tmux sessions: \e[0;35m$(tmux ls 2>&1)\e[0m --]"
+    (( $+commands[tmux] )) || return 0
+    local sessions
+    sessions=$(tmux ls 2>/dev/null) || return 0
+    echo "[-- Tmux sessions: \e[0;35m${sessions}\e[0m --]"
 }
 autoload -Uz tmuxsessionsprint
 
 screensessionsprint() {
-    echo "[-- Screen sessions: \e[0;35m$(screen -ls)\e[0m --]\n"
+    (( $+commands[screen] )) || return 0
+    screen -ls 2>/dev/null || true
 }
 autoload -Uz screensessionsprint
 
 ai() {
-    echo "$@" | ai.sh
+    printf '%s\n' "$*" | "$HOME/.dotfiles/bin/ai.sh"
 }
-autoload -Uz ai
 
 gg() {
     gg.sh "$@" 
@@ -74,13 +84,10 @@ re() {
 }
 autoload -Uz re
 
-ai() {
-    echo "$@" | ai.sh
-}
-autoload -Uz ai
-
 aisesh() {
-    sgpt --repl ' '
+    local sgpt="$HOME/.local/share/vworkbench/current/bin/sgpt"
+    [[ -x "$sgpt" ]] || sgpt="$HOME/.local/share/vworkbench/bin/sgpt"
+    "$HOME/.dotfiles/bin/with-vworkbench-secret.sh" openai "$sgpt" --repl ' '
 }
 autoload -Uz aisesh
 
@@ -90,7 +97,7 @@ gg() {
 autoload -Uz gg
 
 hack() {
-    cd $1 && tmuxinator start development
+    (cd -- "${1:-$PWD}" && tmuxinator start development)
 }
 autoload -Uz hack
 
@@ -132,4 +139,6 @@ autoload -Uz getweather
 
 ## [-- CUSTOM ZSH FUNCTIONS --]
 
-. "$HOME/.cargo/env"
+if [[ -r $HOME/.cargo/env ]]; then
+    . "$HOME/.cargo/env"
+fi

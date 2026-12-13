@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+
+# Fail closed until this installer's full dependency set is locked.
+exec python3 "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/deploy-lock.py" block bin/build-and-install-fortune-mod-on-almalinux.sh
 set -euo pipefail
 
 REPO_URL="git@github.com:wordswords/fortune-mod-almalinux-dpc.git"

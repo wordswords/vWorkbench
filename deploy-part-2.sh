@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+
+# Fail closed until this installer's full dependency set is locked.
+exec python3 "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/bin/deploy-lock.py" block deploy-part-2.sh
 # vim: foldmethod=marker foldmarker=report_progress,report_done
 #
 # Core installation and configuration of system tools, development
@@ -12,13 +15,9 @@ readonly DOTFILES_DIR
 
 # shellcheck disable=SC1090,SC1091
 source "${DOTFILES_DIR}/deploy-common.sh"
-# shellcheck disable=SC1090,SC1091
-source "${DOTFILES_DIR}/SECRETS/vimz_config.sh"
 
 readonly DOTFILES_BIN="${DOTFILES_DIR}/bin"
 readonly MONOKAI_REPO="git@github.com:shannonmoeller/vim-monokai256.git"
-
-export PIP_BREAK_SYSTEM_PACKAGES=1
 
 install_github_repository() {
     local repo_url=$1
@@ -162,12 +161,6 @@ configure_windows() {
     rm -rf "$HOME/windows-tools"
     git clone git@github.com:wordswords/windows-tools.git "$HOME/windows-tools"
 
-    # Install alacritty.
-    "$HOME/windows-tools/windows-terminal-emulators-config/install-alacritty-windows.sh"
-
-    # Install win32yank for clipboard integration.
-    cp "$HOME/windows-tools/windows-clipboard/win32yank.exe" "$HOME/.bin"
-
     local startup_dir="/mnt/c/Users/conta/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup"
 
     # Move mapped-drives batch file to startup.
@@ -303,31 +296,14 @@ main() {
     install_vim_colorscheme
     report_done
 
-    report_progress 'Installing pynvim for python integration with vim'
-    pip3 install --user pynvim
-    pip3 install jedi
-    report_done
-
     report_progress 'Setting default git config..'
-    rm -f "$HOME/.gitconfig"
-    cp "${DOTFILES_DIR}/.gitconfig" "$HOME/.gitconfig"
-    git config --global user.email "${VIMZ_EMAIL}"
-    set +x
-    report_done
-
-    report_progress 'Installing and configuring Joplin CLI notetaking app'
-    "$HOME/bin/update-joplin-cli.sh"
-    ln -f -s "$HOME/.joplin-bin/bin/joplin" "$HOME/bin/joplin"
-    "$HOME/bin/joplin" config --import-file "${DOTFILES_DIR}/joplin.config"
-    "$HOME/bin/joplin" config sync.10.password "${VIMZ_JOPLIN_SYNC_PASSWORD}"
+    if ! git config --global --no-includes --get-all include.path | grep -Fx -- "${DOTFILES_DIR}/.gitconfig" >/dev/null; then
+        git config --global --add include.path "${DOTFILES_DIR}/.gitconfig"
+    fi
     report_done
 
     report_progress 'Changing shell to /bin/zsh'
     sudo usermod -s /bin/zsh "$(whoami)"
-    report_done
-
-    report_progress 'Customising Fortune random quoter'
-    "$HOME/bin/codelesscode-to-fortune.sh"
     report_done
 
     report_progress 'Stop unwanted changes dirtying up the dotfiles commit tracking'
@@ -340,7 +316,6 @@ main() {
     report_done
 
     report_progress 'Installing tmuxinator'
-    sudo chown -R "${VIMZ_USER}" /var/lib/gems || true
     sudo gem install tmuxinator
     report_done
 
@@ -381,7 +356,7 @@ main() {
     echo
     echo "-- NEXT STEPS -- "
     echo
-    echo "Now just make sure that alacritty and the DroidSansM nerdfont are installed on your system."
+    echo 'Desktop tools are optional; see ./deploy.sh desktop-wsl2 or desktop-almalinux.'
     report_done
 
     report_heading 'All Done.'

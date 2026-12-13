@@ -11,7 +11,8 @@ fi
 
 EBOOKS_DIRECTORY="/mnt/ebooks"
 book_name_glob="*${*}*.epub"
-epy_binary="${HOME}/.local/bin/epy"
+epy_binary="$HOME/.local/share/vworkbench/current/bin/epy"
+[[ -x "$epy_binary" ]] || epy_binary="$HOME/.local/share/vworkbench/bin/epy"
 
 cd "${EBOOKS_DIRECTORY}"
 selected_epub=$(find . -type f -iname "${book_name_glob}" 2>/dev/null | sort -r | fzf --disabled)

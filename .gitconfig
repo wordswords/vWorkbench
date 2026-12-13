@@ -17,7 +17,7 @@
 [alias]
     logline = log --graph --pretty=format:'%Cred%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit
 [commit]
-    template = /home/david/.dotfiles/.git-commit-template
+    template = ~/.dotfiles/.git-commit-template
 [core]
     pager = delta
     editor = vim
@@ -36,9 +36,6 @@
 [mergetool]
     keepBackup = false
     prompt = false
-[user]
-    name = David Craddock
-    email = contact@davidcraddock.net
 [pack]
     deltaCacheSize = 2047m
     packSizeLimit = 2047m

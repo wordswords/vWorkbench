@@ -1,21 +1,5 @@
 #!/usr/bin/env bash
-# vim: foldmethod=marker foldmarker=report_progress,report_done
-#
-# Set up a working oh-my-zsh environment with the p10k prompt.
-
+# Set up Oh My Zsh and its plugins without running upstream installers.
 set -euo pipefail
-
-# Resolve the dotfiles directory so the script works from any cwd.
-DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly DOTFILES_DIR
-
-# shellcheck disable=SC1091
-source "${DOTFILES_DIR}/deploy-common.sh"
-
-report_heading 'Deploy Dotfiles: Part 1'
-
-report_progress 'Installing oh-my-zsh'
-sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
-report_done
-
-report_finished 'Deploy Dotfiles: Part 1'
+root="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+exec python3 "$root/bin/deploy-lock.py" git-group zsh

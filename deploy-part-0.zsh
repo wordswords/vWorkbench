@@ -1,4 +1,7 @@
 #!/bin/zsh
+
+# Fail closed until this installer's full dependency set is locked.
+exec python3 "${0:A:h}/bin/deploy-lock.py" block deploy-part-0.zsh
 # vim: foldmethod=marker foldmarker=report_progress,report_done
 #
 # Install all prerequisite packages, programs and utilities for the
@@ -42,17 +45,6 @@ report_heading 'Deploy Prerequisites: Part 0'
 # for sudo or re-check metadata.
 sudo -v
 sudo dnf -q makecache
-
-# We deliberately risk breaking system packages for newer pip tooling.
-export PIP_BREAK_SYSTEM_PACKAGES=1
-
-report_progress 'Checking for existence of SECRETS directory'
-if [[ ! -d "${DOTFILES_DIR}/SECRETS" ]]; then
-    echo "SECRETS directory does not exist. Please create it and put your secrets in it. Running config tool:"
-    "${DOTFILES_DIR}/bin/setup-secrets-dir.sh"
-fi
-source "${DOTFILES_DIR}/SECRETS/vimz_config.sh"
-report_done
 
 report_progress 'Upgrade all packages/distro to latest version'
 sudo "${HOME}/.dotfiles/bin/update-all-packages-locally.sh"
@@ -107,16 +99,8 @@ sudo dnf install -y -q ncurses-devel
 "${DOTFILES_DIR}/bin/make-and-install-vim.sh" "${VIM_VERSION:-9.2.0272}"
 report_done
 
-report_progress 'Install Python used for vim plugins'
-sudo dnf install -y -q python3 python3-pip
-pip3 install --upgrade pip
-report_done
-
-# Build a Python >= 3.12, which YouCompleteMe requires. AlmaLinux 9 ships
-# Python 3.9 as `python3`, so this compiles 3.12+ to /usr/local/bin/python3.12
-# (see deploy-ycm.sh's YCM_PYTHON resolution).
-report_progress 'Build Python 3.12 for YouCompleteMe'
-"${DOTFILES_DIR}/bin/compile-python-almalinux.sh" "${PYTHON_VERSION:-3.12.0}"
+report_progress 'Install isolated Python CLI tools (asciinema, Shell-GPT, Vint, epy)'
+"${DOTFILES_DIR}/bin/install-python-tools.sh"
 report_done
 
 report_progress 'Install latest open JDK used for LanguageTool'
@@ -130,20 +114,12 @@ report_progress 'Install right type of Ctags used for vim plugins'
 sudo dnf install -y -q ctags
 report_done
 
-report_progress 'Build and install fortune-mod for Almalinux 10' 
-${DOTFILES_DIR}/bin/build-and-install-fortune-mod-on-almalinux.sh 
-report_done
-
 install_dnf_packages 'Install net-tools used for network diagnostics' net-tools
 install_dnf_packages 'Install Ripgrep used for :CocSearch' ripgrep
 install_dnf_packages 'Install tree for showing directory structures' tree
 install_dnf_packages 'Install w3m text browser for wikipedia2text' w3m
 install_dnf_packages 'Install bat, a cat clone with syntax highlighting' bat
 install_dnf_packages 'Install curl for downloading from the web' curl
-
-report_progress 'Install xclip and xsel for clipboard access'
-sudo dnf install -y -q xclip xsel
-report_done
 
 install_dnf_packages 'Install tmux terminal multiplexer' tmux
 
@@ -164,28 +140,16 @@ report_done
 
 install_dnf_packages 'Install Nmap for Network admin' nmap
 
-report_progress 'Install asciicinema for screencasts'
-pip3 install asciinema
-report_done
-
 report_progress 'Install shfmt for shell script formatting'
 "${DOTFILES_DIR}/bin/install-shfmt-almalinux.sh"
 report_done
 
 install_dnf_packages 'Install shellcheck for shell script formatting' shellcheck
 
-report_progress 'Install ChatGPT CLI client'
-pip install shell-gpt --break-system-packages
-report_done
-
 report_progress 'Installing node'
 if [[ "${cur_os}" == windows || "${cur_os}" == linux ]]; then
     "${DOTFILES_DIR}/bin/install-node.sh"
 fi
-report_done
-
-report_progress 'Install vint for vim script linting'
-pip3 install vint
 report_done
 
 report_progress 'Install write-good for markdown English betterment'
@@ -208,12 +172,6 @@ report_progress 'Install fnm node.js version manager'
 "${DOTFILES_DIR}/bin/install-fnm.sh"
 report_done
 
-report_progress 'Install Joplin GUI desktop for integration with Browser plugin'
-if [[ "${cur_os}" == linux ]]; then
-    wget -O - https://raw.githubusercontent.com/laurent22/joplin/dev/Joplin_install_and_update.sh | bash
-fi
-report_done
-
 report_progress 'Installing McFly, a zsh Control-R replacement'
 curl -LSfs https://raw.githubusercontent.com/cantino/mcfly/master/ci/install.sh | sudo sh -s -- --force --git cantino/mcfly
 report_done
@@ -222,20 +180,12 @@ report_progress 'Installing Delta, a git diff viewer'
 "${DOTFILES_DIR}/bin/install-git-delta-almalinux.sh"
 report_done
 
-report_progress 'Installing epy a command line epub reader'
-pip3 install git+https://github.com/wustho/epy
-report_done
-
 report_progress 'Installing AWS CLI'
 "${DOTFILES_DIR}/bin/install-aws-cli.sh"
 report_done
 
 install_dnf_packages 'Installing Rust and Cargo' cargo
 install_dnf_packages 'Installing Cmake for compiling YCM' cmake
-
-report_progress 'Install calibre for mobi to PDF conversion'
-"${DOTFILES_DIR}/bin/install-calibre-via-flatpak-almalinux.sh"
-report_done
 
 report_progress 'Install Fabric for AI unixy prompt commands'
 curl -fsSL https://raw.githubusercontent.com/danielmiessler/fabric/main/scripts/installer/install.sh | bash
@@ -246,7 +196,7 @@ go install github.com/laurent22/massren@latest
 "$(go env GOPATH)/bin/massren" --config editor vim
 report_done
 
-report_progress 'Install yt-clip for downloading youtube videos'
+report_progress 'Install yt-dlp for downloading YouTube videos'
 "${DOTFILES_DIR}/bin/install-yt-clip.sh"
 report_done
 

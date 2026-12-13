@@ -5,7 +5,7 @@ Usage:
     imageocr.py <image-path>
 
 Depends on the `pytesseract` and `Pillow` packages and the `tesseract`
-binary (installed by bin/imageocr.sh).
+binary. Run bin/imageocr.sh to use vWorkbench's isolated environment.
 """
 
 import sys

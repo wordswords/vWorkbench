@@ -1,84 +1,99 @@
 #!/usr/bin/env bash
-
+# Build a private CPython for vWorkbench. Never install as root or edit PATH,
+# alternatives, linker configuration, or any system Python directory.
 set -euo pipefail
 
-# Build a self-contained Python from source and install it via `make
-# altinstall` to /usr/local/bin/pythonX.Y, WITHOUT installing any shared
-# libpython into the global library search path and WITHOUT creating a bare
-# `python3`/`python` symlink.
-#
-# Why this matters:
-#   - AlmaLinux 10 already ships Python 3.12 as the system `python3`. Building
-#     another 3.12 and adding /usr/local/lib to ld.so.conf.d makes the loader
-#     prefer our libpython3.12.so.1.0 over the distro's, breaking `dnf`
-#     (the system `python3 -s` then can no longer import the `dnf` module).
-#   - We therefore (1) skip the build entirely if the system interpreter is
-#     already new enough, (2) build a STATIC interpreter (no --enable-shared)
-#     so no libpython is installed at all, and (3) never touch ld.so.conf.d.
+print_path=0
+if [[ "${1:-}" == --print-path ]]; then
+    print_path=1
+    shift
+fi
+bin_dir="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+locked_version="$(python3 "$bin_dir/deploy-lock.py" version cpython)"
+version="${1:-$locked_version}"
+if (( $# > 1 )) || [[ ! "$version" =~ ^3\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Usage: $0 [--print-path] [3.MINOR.PATCH]" >&2
+    exit 2
+fi
+if [[ ${HOME:-} != /* ]]; then
+    echo 'HOME must be an absolute path.' >&2
+    exit 2
+fi
 
-# PYTHON_VERSION can be set via the environment (exported by deploy.sh) or as
-# the first positional argument; the version we *need* (must be >= this).
-PYTHON_VERSION="${PYTHON_VERSION:-${1:-3.12.0}}"
+root="$HOME/.local/share/vworkbench/cpython"
+prefix="$root/$version"
+relative_bin="bin/python${version%.*}"
+target="$prefix/$relative_bin"
+if (( print_path )); then
+    printf '%s\n' "$target"
+    exit 0
+fi
+if [[ "$version" != "$locked_version" ]]; then
+    printf 'CPython %s is not locked; expected %s in deploy.versions.yaml.\n' "$version" "$locked_version" >&2
+    exit 1
+fi
+if (( EUID == 0 )); then
+    echo 'Run this script as your regular user, not with sudo.' >&2
+    exit 1
+fi
+umask 077
 
-# `make altinstall` installs this as e.g. /usr/local/bin/python3.12.
-TARGET_BIN="/usr/local/bin/python${PYTHON_VERSION%.*}"
-
-need_python() {
-    # Returns 0 if $1 is an executable interpreter reporting a version that is
-    # >= PYTHON_VERSION (by simple numeric dotted comparison). Uses no imports,
-    # so it works even if site-packages (dnf) would be missing.
-    local candidate="$1"
-    [[ -x "${candidate}" ]] || return 1
-    local actual
-    actual="$("${candidate}" -c 'import sys;print(sys.version_info[0],sys.version_info[1])' 2>/dev/null)" || return 1
-    local need_major need_minor
-    need_major="${PYTHON_VERSION%%.*}"
-    need_minor="$(echo "${PYTHON_VERSION}" | awk -F. '{print $2}')"
-    local a_major a_minor
-    a_major="${actual%% *}"
-    a_minor="${actual##* }"
-    if (( a_major > need_major )) || { (( a_major == need_major )) && (( a_minor >= need_minor )); }; then
-        return 0
-    fi
-    return 1
+validate_python() {
+    local interpreter=$1 expected_prefix=$2
+    "$interpreter" -c '
+import bz2, ctypes, decimal, hashlib, lzma, os, site, sqlite3, ssl, sys, zlib
+import sysconfig
+assert ".".join(map(str, sys.version_info[:3])) == sys.argv[1], sys.version
+assert os.path.realpath(sys.base_prefix) == os.path.realpath(sys.argv[2]), sys.base_prefix
+assert not sysconfig.get_config_var("Py_ENABLE_SHARED"), "unexpected shared libpython"
+assert sys.flags.ignore_environment and not site.ENABLE_USER_SITE, "Python paths not isolated"
+' "$version" "$expected_prefix"
 }
 
-# 1. Short-circuit if our exact built interpreter is already present.
-if [[ -x "${TARGET_BIN}" ]]; then
-    echo "Python ${PYTHON_VERSION} already installed at ${TARGET_BIN}; skipping build."
-    exit 0
+if [[ -e "$prefix" || -L "$prefix" ]]; then
+    if [[ ! -L "$prefix" && -x "$target" ]] && validate_python "$target" "$prefix"; then
+        printf 'CPython %s already installed at %s\n' "$version" "$target"
+        exit 0
+    fi
+    printf 'Existing private installation failed validation: %s\nMove it aside before rebuilding.\n' "$prefix" >&2
+    exit 1
 fi
 
-# 2. Short-circuit if the system `python3` already satisfies the requirement
-#    (e.g. AlmaLinux 10 ships 3.12). Building a duplicate would only risk
-#    shadowing the system libpython and breaking dnf.
-if need_python /usr/bin/python3; then
-    echo "System python3 already satisfies >= ${PYTHON_VERSION}; skipping source build."
-    echo "(No /usr/local Python will be created. Consumers should use the system python3.)"
-    exit 0
-fi
+# The caller provisions native build prerequisites. Both the build and the
+# staged installation live under this user's home, on the destination FS.
+mkdir -p -- "$root"
+work_dir="$(mktemp -d -- "$root/.build-$version.XXXXXXXX")"
+trap 'rm -rf -- "$work_dir"' EXIT
+trap 'exit 1' HUP INT TERM
+cd "$work_dir"
 
-sudo dnf install -y -q gcc make wget tar \
-    openssl-devel bzip2-devel libffi-devel zlib-devel sqlite-devel \
-    readline-devel ncurses-devel xz-devel tk-devel gdbm-devel \
-    libuuid-devel libnsl-devel
+unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH LD_PRELOAD
+archive="Python-$version.tgz"
+python3 "$bin_dir/deploy-lock.py" fetch-artifact cpython "$work_dir/$archive"
+tar -xzf "$archive"
+cd "Python-$version"
 
-TMP_DIR="$(mktemp -d)"
-# `sudo make altinstall` generates root-owned .pyc files in the source tree,
-# so the cleanup must also run as root to avoid a flood of "Permission denied"
-# and a non-zero exit with `set -e`.
-trap 'sudo rm -rf "${TMP_DIR}"' EXIT
-cd "${TMP_DIR}"
-
-wget "https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tgz"
-tar -xf "Python-${PYTHON_VERSION}.tgz"
-cd "Python-${PYTHON_VERSION}"
-
-# Deliberately NO --enable-shared: a static interpreter has no libpython*.so.1.0
-# to install, so it cannot shadow the distro's shared library and break dnf.
-./configure
+# A private prefix and static libpython keep this build out of the system
+# interpreter and dynamic loader's way. Do not bootstrap pip into this prefix.
+./configure --prefix="$prefix" --disable-shared --with-ensurepip=no
 make -j "$(nproc)"
-sudo make altinstall
-
-# NOTE: We intentionally do NOT drop an /etc/ld.so.conf.d entry or run
-# ldconfig. Those steps were the cause of the dnf outage.
+make altinstall DESTDIR="$work_dir/stage"
+staged_prefix="$work_dir/stage$prefix"
+staged_bin="$staged_prefix/$relative_bin"
+# The same Python minor version can otherwise share ~/.local/lib/pythonX.Y
+# with distro Python. Reject ambient Python paths and disable the user site.
+# Keep the real binary beside the launcher so CPython finds its own stdlib.
+mv -- "$staged_bin" "$staged_bin.real"
+cat > "$staged_bin" <<'LAUNCHER'
+#!/bin/sh
+unset PYTHONHOME PYTHONPATH PYTHONUSERBASE
+export PYTHONNOUSERSITE=1
+exec "$0.real" -E -s "$@"
+LAUNCHER
+chmod 700 -- "$staged_bin"
+validate_python "$staged_bin" "$staged_prefix"
+# Publish only a verified install. A concurrent build may have published it
+# first; never overwrite it or merge files into it.
+mv -T -n -- "$staged_prefix" "$prefix"
+validate_python "$target" "$prefix"
+printf 'Installed private CPython %s at %s\n' "$version" "$target"

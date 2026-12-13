@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+
+# Fail closed until this installer's full dependency set is locked.
+exec python3 "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/deploy-lock.py" block bin/install-ffmpeg.sh
 # Installs the newest FFmpeg package available for this AlmaLinux release.
 # Supports AlmaLinux 8 and 9+ via RPM Fusion.
 set -Eeuo pipefail

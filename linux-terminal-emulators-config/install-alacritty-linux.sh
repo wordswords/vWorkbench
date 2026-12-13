@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# Fail closed until this installer's full dependency set is locked.
+exec python3 "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/../bin/deploy-lock.py" block linux-terminal-emulators-config/install-alacritty-linux.sh
+
 set -x
 set -e
 
