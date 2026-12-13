@@ -42,10 +42,13 @@ class FullDeploymentTests(unittest.TestCase):
                       'rpm': ['fixture\t0:1.2.3-1\tx86_64'], 'snaps': {}, 'flatpaks': {}}
         self.policy = {'os': 'almalinux', 'arch': 'x86_64', 'base_flatpaks': [],
                        'components': ['tool'], 'git': [], 'commands': ['tool']}
-        self.data = {'full_policy': self.policy, 'versions': {'tool': '1.2.3'}}
-        self.spec = {'base': self.state, 'result': self.state, 'rpms': [],
-                     'components': {'tool': {'version': '1.2.3', 'path': 'bin/tool'}},
-                     'payload': 'payload.tar', 'sbom': 'sbom.json'}
+        lock = full.read_json(full.LOCK)
+        self.data = {'full_policy': self.policy, 'versions': {'tool': '1.2.3'},
+                     'docker': lock['docker'], 'bare_metal': lock['bare_metal'],
+                     'platform_bases': {'fixture': self.state}}
+        self.spec = full.make_spec(self.data, 'fixture', 'fixture')
+        self.spec.update(base=self.state, result=self.state, sbom='sbom.json',
+                         components={'tool': {'version': '1.2.3', 'path': 'bin/tool'}})
         (self.bundle / 'deployment.json').write_text(json.dumps(self.spec))
         (self.bundle / 'sbom.json').write_text(json.dumps({'bomFormat': 'CycloneDX',
                                                            'components': [{'name': 'tool', 'version': '1.2.3'}]}))
@@ -55,6 +58,23 @@ class FullDeploymentTests(unittest.TestCase):
             member(tar, 'bin/tool', b'#!/bin/sh\nprintf locked\\n\n')
         self.record = full.seal(self.bundle, self.data)
         self.data['full_deployments'] = {'test': self.record}
+
+    def test_build_spec_and_seal_record_target_media(self):
+        media = self.spec['target_media']
+        self.assertEqual(media['platform'], self.state['platform'])
+        self.assertEqual(media['docker_base']['platform'], 'linux/amd64')
+        self.assertRegex(media['docker_base']['image'], r'almalinux:9\.9@sha256:[0-9a-f]{64}$')
+        self.assertTrue(media['bare_metal']['iso_url'].endswith('/AlmaLinux-9.9-x86_64-dvd.iso'))
+        self.assertEqual(self.record['target_media'], media)
+        media['bare_metal']['sha256'] = '0' * 64
+        full.write_json(self.spec, self.bundle / 'deployment.json')
+        with self.assertRaisesRegex(ValueError, 'target media disagrees'):
+            full.seal(self.bundle, self.data)
+
+    def test_build_spec_requires_pinned_media_for_exact_platform(self):
+        self.state['platform']['version'] = '9.8'
+        with self.assertRaisesRegex(ValueError, 'no pinned Docker base image and bare-metal ISO for almalinux-9.8-x86_64'):
+            full.make_spec(self.data, 'fixture', 'fixture')
 
     def run_full(self, check=False, state=None):
         with patch.object(full.Path, 'home', return_value=self.home), \
@@ -97,6 +117,8 @@ class FullDeploymentTests(unittest.TestCase):
             shared = self.home / '.local/share/vworkbench'
             self.assertEqual(full.auto_deploy(self.data), 0)
             first = (shared / 'current').readlink()
+            self.assertEqual(full.read_json(shared / 'local-deployment.json')['target_media'],
+                             self.spec['target_media'])
             with patch.object(full, 'validate_build_prerequisites', side_effect=AssertionError('unexpected build check')):
                 self.assertEqual(full.auto_deploy(self.data), 0)
             self.assertEqual((shared / 'current').readlink(), first)

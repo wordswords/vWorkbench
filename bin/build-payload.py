@@ -1590,6 +1590,14 @@ os.execv(sys.argv[1], sys.argv[1:])
                             'built_receipts': len(self.spec['components']), 'sbom_entries': len(self.components)},
                            self.bundle / 'build-report.json')
         print(f'{"Complete" if complete else "Partial"} build: {self.bundle / "build-report.json"}', flush=True)
+        if complete:
+            media = self.spec['target_media']
+            docker, iso = media['docker_base'], media['bare_metal']
+            print(f"Docker base ({docker['platform']}): {docker['image']}\n"
+                  f"  Platform manifest: {docker['platform_manifest']}\n"
+                  f"Bare-metal ISO: {iso['iso_url']}\n"
+                  f"  SHA-256: {iso['sha256']}\n"
+                  "Provision the bundle's locked host inventory before deploying.", flush=True)
         return 0 if complete else 2
 
 

@@ -1,5 +1,6 @@
 """Tests for staging invariants, without downloading build inputs."""
 
+import contextlib
 import io
 import os
 from pathlib import Path
@@ -72,6 +73,20 @@ assert sys.stdin.read() == 'caller input'
             with self.assertRaises(FileExistsError):
                 BUILD['Build'](root, base, base)
             self.assertFalse((root / 'staged').exists())
+
+    def test_complete_build_prints_and_records_pinned_target_media(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = 'almalinux-9.9-x86_64-observed'
+            builder = BUILD['Build'](Path(temp), base, base)
+            builder.policy = {'components': [], 'git': [], 'commands': [], 'payload_dirs': []}
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(builder.finish(), 0)
+            spec = BUILD['FULL']['read_json'](builder.bundle / 'deployment.json')
+            media = spec['target_media']
+            for value in (media['docker_base']['image'], media['docker_base']['platform_manifest'],
+                          media['bare_metal']['iso_url'], media['bare_metal']['sha256']):
+                self.assertIn(value, output.getvalue())
 
     def test_joplin_cli_is_not_part_of_core(self):
         data = BUILD['LOCK']['read_lock']()

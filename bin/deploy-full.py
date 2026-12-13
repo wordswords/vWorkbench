@@ -267,6 +267,24 @@ def validate_build_prerequisites(state, data):
                          '\nProvision the required packages from trusted sources, or use the documented Docker build.')
 
 
+def target_media(data, platform):
+    key = '{os}-{version}-{arch}'.format(**platform)
+    docker = data.get('docker', {}).get(key)
+    iso = data.get('bare_metal', {}).get(key)
+    if not docker or not iso:
+        raise ValueError(f'no pinned Docker base image and bare-metal ISO for {key}')
+    image = {field: docker[field] for field in ('image', 'platform', 'platform_manifest', 'image_id')}
+    if (docker['version'] != platform['version']
+            or not re.fullmatch(r'[^@]+@sha256:[0-9a-f]{64}', image['image'])
+            or any(not re.fullmatch(r'sha256:[0-9a-f]{64}', image[field])
+                   for field in ('platform_manifest', 'image_id'))):
+        raise ValueError(f'invalid Docker image pin for {key}')
+    if not re.fullmatch(r'https://[^?#]+\.iso', iso['iso_url']) or not DIGEST.fullmatch(iso['sha256']):
+        raise ValueError(f'invalid bare-metal ISO pin for {key}')
+    return {'platform': dict(platform), 'docker_base': image,
+            'bare_metal': {field: iso[field] for field in ('iso_url', 'sha256')}}
+
+
 def validate_record(record, data):
     validate_target_states(record['base'], record['result'], data)
     policy = data['full_policy']
@@ -332,7 +350,11 @@ def make_spec(data, base_name, result_name):
     for name in (base_name, result_name):
         if name not in data['platform_bases']:
             raise ValueError(f'unknown captured platform baseline: {name}')
+    before, after = (data['platform_bases'][name]['platform'] for name in (base_name, result_name))
+    if before != after:
+        raise ValueError('base and result must use the same target platform')
     return {'base': base_name, 'result': result_name, 'components': components,
+            'target_media': target_media(data, after),
             'rpms': [], 'payload': 'payload.tar', 'sbom': 'sbom.cdx.json'}
 
 
@@ -388,6 +410,11 @@ def seal(root, data):
     for key in ('base', 'result'):
         if isinstance(record[key], str):
             record[key] = data['platform_bases'][record[key]]
+    if 'target_media' in spec:
+        media = target_media(data, record['result']['platform'])
+        if spec['target_media'] != media:
+            raise ValueError('bundle target media disagrees with deploy.versions.yaml')
+        record['target_media'] = media
     record['rpms'] = []
     for path in spec['rpms']:
         rpm = regular(root, path)
@@ -570,6 +597,7 @@ def auto_deploy(data):
             raise ValueError(f'unsupported host for a local build: {host["os"]} {host["arch"]}; '
                              'see README for the Docker build')
         state = baseline()
+        target_media(data, state['platform'])
         validate_build_prerequisites(state, data)
         validate_target_states(state, state, data)
         make_home_directories(home, shared)

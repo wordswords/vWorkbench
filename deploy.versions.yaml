@@ -125,6 +125,12 @@
       "version": "0.9.30"
     }
   },
+  "bare_metal": {
+    "almalinux-9.9-x86_64": {
+      "iso_url": "https://repo.almalinux.org/almalinux/9.9/isos/x86_64/AlmaLinux-9.9-x86_64-dvd.iso",
+      "sha256": "e591228288e323e1ca8939f07354d547419c384e3ec83ea5206c9cbe93a88478"
+    }
+  },
   "blocked": {
     ".github/workflows/generate-toc.yml": "needs pinned action SHAs and a full npm dependency-tree lock",
     "bin/build-and-install-fortune-mod-on-almalinux.sh": "use the sealed headless build; this legacy installer ships unwanted upstream quote databases",
