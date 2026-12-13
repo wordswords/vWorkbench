@@ -1,14 +1,11 @@
-import importlib.util
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("deploy_lock", ROOT / "bin/deploy-lock.py")
-lock = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(lock)
+from vworkbench import deploy_lock as lock
+from vworkbench.files import ROOT
 
 
 class DeployLockTests(unittest.TestCase):
@@ -39,6 +36,48 @@ class DeployLockTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "no full commit"):
                 lock.checkout({"url": origin.as_uri(), "commit": "main"}, root / "unlocked")
             self.assertFalse((root / "unlocked").exists())
+
+    def test_checkout_retries_a_transient_fetch_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            origin = root / "origin"
+            origin.mkdir()
+            subprocess.run(["git", "init", "-q", str(origin)], check=True)
+            payload = origin / "payload"
+            payload.write_text("locked")
+            subprocess.run(["git", "-C", str(origin), "add", "payload"], check=True)
+            subprocess.run(["git", "-C", str(origin), "-c", "user.name=Test",
+                            "-c", "user.email=test@example.invalid", "commit", "-qm", "locked"], check=True)
+            commit = lock.output("git", "-C", str(origin), "rev-parse", "HEAD")
+            real_run = subprocess.run
+            fetches = []
+
+            def flaky(command, **kwargs):
+                if "fetch" in command:
+                    fetches.append(command)
+                    if len(fetches) == 1:
+                        raise subprocess.CalledProcessError(128, command)
+                return real_run(command, **kwargs)
+
+            dest = root / "checkout"
+            with patch.object(lock.subprocess, "run", side_effect=flaky), \
+                    patch.object(lock.time, "sleep"):
+                lock.checkout({"url": origin.as_uri(), "commit": commit}, dest)
+            self.assertEqual(len(fetches), 2)
+            self.assertEqual((dest / "payload").read_text(), "locked")
+
+    def test_artifact_download_retries_transient_network_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "artifact"
+            data = {"versions": {"tool": "1.2.3"}, "artifacts": {
+                "tool": {"version": "1.2.3", "url": "https://example.invalid/tool", "sha256": "0" * 64}
+            }}
+            with patch.object(lock.subprocess, "run", side_effect=subprocess.CalledProcessError(6, "curl")) as run:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    lock.fetch_artifact(data, "tool", dest)
+            command = run.call_args[0][0]
+            self.assertIn("--retry-all-errors", command)
+            self.assertFalse(dest.exists())
 
     def test_bad_artifact_digest_preserves_destination(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -190,6 +190,7 @@
       "erl",
       "fabric",
       "ffmpeg",
+      "ffmpeg-h264",
       "ffprobe",
       "fnm",
       "fortune",
@@ -244,6 +245,8 @@
     ],
     "git": [
       "ffmpeg",
+      "nv-codec-headers",
+      "x264",
       "fortune-cmake",
       "fortune-mod",
       "fortune-rinutils",
@@ -346,6 +349,16 @@
     "source_commit": "759443e724f55bf58e71c0603644e99058918d52"
   },
   "erlang_build": {
+    "applications": [
+      "asn1", "compiler", "crypto", "erl_interface", "erts", "inets", "kernel",
+      "mnesia", "parsetools", "public_key", "runtime_tools", "sasl", "ssl",
+      "stdlib", "syntax_tools", "tools"
+    ],
+    "excluded_applications": [
+      "common_test", "debugger", "dialyzer", "diameter", "edoc", "eldap", "et",
+      "eunit", "ftp", "jinterface", "megaco", "observer", "odbc", "os_mon",
+      "reltool", "snmp", "ssh", "tftp", "wx", "xmerl"
+    ],
     "rpms": [
       "binutils\t0:2.35.2-72.el9\tx86_64",
       "cpp\t0:11.5.0-17.el9_9.alma.1\tx86_64",
@@ -558,13 +571,20 @@
       "url": "https://github.com/hardinfo2/hardinfo2.git"
     },
     "nv-codec-headers": {
-      "commit": "f2053071ea93137255b6dcf42e9b4c9e0965a44e",
+      "commit": "88fee5c37318c991a8762d423530f91681e32e3a",
       "destination": "~/.local/share/vworkbench/src/nv-codec-headers",
       "observed_paths": [
         "~/.local/share/vworkbench/src/nv-codec-headers"
       ],
-      "source": "remote HEAD (not installed)",
-      "url": "https://git.videolan.org/git/ffmpeg/nv-codec-headers.git"
+      "source": "Video Codec SDK headers n13.0.19.1",
+      "url": "https://github.com/FFmpeg/nv-codec-headers.git"
+    },
+    "x264": {
+      "commit": "b35605ace3ddf7c1a5d67a2eb553f034aef41d55",
+      "destination": "~/.local/share/vworkbench/src/x264",
+      "observed_paths": [],
+      "source": "VideoLAN x264 stable snapshot",
+      "url": "https://code.videolan.org/videolan/x264.git"
     },
     "oh-my-zsh": {
       "commit": "2dee1cb94f5221de0bc13f4f3fa3680d58207f9e",

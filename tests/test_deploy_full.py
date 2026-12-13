@@ -1,5 +1,4 @@
 import contextlib
-import importlib.util
 import io
 import json
 from pathlib import Path
@@ -10,10 +9,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-PATH = Path(__file__).resolve().parents[1] / 'bin/deploy-full.py'
-SPEC = importlib.util.spec_from_file_location('deploy_full', PATH)
-full = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(full)
+from vworkbench import build_payload as builder, deploy_full as full, target
+from vworkbench.bundle import validate_payload
+from vworkbench.files import LOCK, ROOT, read_json, write_json
 
 
 def member(tar, name, payload=None, link=None):
@@ -42,7 +40,7 @@ class FullDeploymentTests(unittest.TestCase):
                       'rpm': ['fixture\t0:1.2.3-1\tx86_64'], 'snaps': {}, 'flatpaks': {}}
         self.policy = {'os': 'almalinux', 'arch': 'x86_64', 'base_flatpaks': [],
                        'components': ['tool'], 'git': [], 'commands': ['tool']}
-        lock = full.read_json(full.LOCK)
+        lock = read_json(LOCK)
         self.data = {'full_policy': self.policy, 'versions': {'tool': '1.2.3'},
                      'docker': lock['docker'], 'bare_metal': lock['bare_metal'],
                      'platform_bases': {'fixture': self.state}}
@@ -59,6 +57,16 @@ class FullDeploymentTests(unittest.TestCase):
         self.record = full.seal(self.bundle, self.data)
         self.data['full_deployments'] = {'test': self.record}
 
+    def test_cli_resolves_the_checkout_from_another_directory(self):
+        base = 'almalinux-9.9-x86_64-observed'
+        output = subprocess.check_output(
+            [str(ROOT / 'deploy.sh'), 'full-spec', base, base], cwd=self.root,
+            text=True, timeout=10,
+        )
+        spec = json.loads(output)
+        self.assertEqual((spec['base'], spec['result']), (base, base))
+        self.assertEqual(spec['target_media']['platform'], self.state['platform'])
+
     def test_build_spec_and_seal_record_target_media(self):
         media = self.spec['target_media']
         self.assertEqual(media['platform'], self.state['platform'])
@@ -67,7 +75,7 @@ class FullDeploymentTests(unittest.TestCase):
         self.assertTrue(media['bare_metal']['iso_url'].endswith('/AlmaLinux-9.9-x86_64-dvd.iso'))
         self.assertEqual(self.record['target_media'], media)
         media['bare_metal']['sha256'] = '0' * 64
-        full.write_json(self.spec, self.bundle / 'deployment.json')
+        write_json(self.spec, self.bundle / 'deployment.json')
         with self.assertRaisesRegex(ValueError, 'target media disagrees'):
             full.seal(self.bundle, self.data)
 
@@ -82,17 +90,20 @@ class FullDeploymentTests(unittest.TestCase):
              patch.object(full.os, 'geteuid', return_value=1000), contextlib.redirect_stdout(io.StringIO()):
             full.apply('test', self.bundle, self.data, check)
 
-    def auto_context(self, builder):
+    def auto_context(self, build=None, package=None):
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         for owner, key, value in (
             (full.Path, 'home', self.home),
             (full.os, 'geteuid', 1000),
-            (full, 'platform', self.state['platform']),
+            (target, 'platform', self.state['platform']),
+            (target, 'baseline', self.state),
             (full, 'baseline', self.state),
-            (full.runpy, 'run_path', builder),
         ):
             stack.enter_context(patch.object(owner, key, return_value=value))
+        if build is not None:
+            stack.enter_context(patch.object(builder, 'Build', build))
+            stack.enter_context(patch.object(builder, 'build_payload', package))
         stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
         self.data['schema'] = 1
         return stack
@@ -109,17 +120,17 @@ class FullDeploymentTests(unittest.TestCase):
         def package(build):
             calls.append(build.bundle)
             shutil.copytree(self.bundle, build.bundle)
-            full.write_json(build.spec, build.bundle / 'deployment.json')
+            write_json(build.spec, build.bundle / 'deployment.json')
             return 0
 
-        with self.auto_context({'Build': FixtureBuild, 'build_payload': package}), \
+        with self.auto_context(FixtureBuild, package), \
              patch.object(full.subprocess, 'run', side_effect=AssertionError('unexpected installer')):
             shared = self.home / '.local/share/vworkbench'
             self.assertEqual(full.auto_deploy(self.data), 0)
             first = (shared / 'current').readlink()
-            self.assertEqual(full.read_json(shared / 'local-deployment.json')['target_media'],
+            self.assertEqual(read_json(shared / 'local-deployment.json')['target_media'],
                              self.spec['target_media'])
-            with patch.object(full, 'validate_build_prerequisites', side_effect=AssertionError('unexpected build check')):
+            with patch.object(target, 'validate_build_prerequisites', side_effect=AssertionError('unexpected build check')):
                 self.assertEqual(full.auto_deploy(self.data), 0)
             self.assertEqual((shared / 'current').readlink(), first)
             self.assertEqual(calls, [shared / 'bundle'])
@@ -131,10 +142,10 @@ class FullDeploymentTests(unittest.TestCase):
             self.assertEqual(set(self.data['full_deployments']), {'test'})
 
     def test_auto_rejects_unsupported_os_or_arch_before_querying_rpms(self):
-        with self.auto_context({}), patch.object(full, 'baseline') as inventory:
+        with self.auto_context(), patch.object(target, 'baseline') as inventory:
             for host in ({**self.state['platform'], 'os': 'ubuntu'},
                          {**self.state['platform'], 'arch': 'aarch64'}):
-                with self.subTest(host=host), patch.object(full, 'platform', return_value=host):
+                with self.subTest(host=host), patch.object(target, 'platform', return_value=host):
                     with self.assertRaisesRegex(ValueError, 'unsupported host for a local build'):
                         full.auto_deploy(self.data)
             inventory.assert_not_called()
@@ -144,8 +155,8 @@ class FullDeploymentTests(unittest.TestCase):
         self.data['erlang_build'] = {'rpms': ['fixture\t0:2.0-1\tx86_64'],
                                      'runtime_rpms': ['tool-runtime\t0:1.0-1\tx86_64']}
         self.state['rpm'].append('libffi-devel\t0:1.0-1\ti686')
-        with self.auto_context({}), patch.object(full.shutil, 'which', return_value=None) as which, \
-             patch.object(full.runpy, 'run_path') as load_builder:
+        with self.auto_context(), patch.object(target.shutil, 'which', return_value=None) as which, \
+             patch.object(builder, 'Build') as load_builder:
             with self.assertRaisesRegex(ValueError, 'local build prerequisites are not met') as error:
                 full.auto_deploy(self.data)
             self.assertIn('missing commands in /usr/bin:/bin: make', str(error.exception))
@@ -163,7 +174,7 @@ class FullDeploymentTests(unittest.TestCase):
                 (bundle / 'payload.partial.tar').touch()
                 self.spec = {}
 
-        with self.auto_context({'Build': PartialBuild, 'build_payload': lambda build: 2}), \
+        with self.auto_context(PartialBuild, lambda build: 2), \
              patch.object(full, 'apply', side_effect=AssertionError('unexpected deploy')):
             self.assertEqual(full.auto_deploy(self.data), 2)
             self.assertFalse((self.home / '.local/share/vworkbench/local-deployment.json').exists())
@@ -222,7 +233,7 @@ class FullDeploymentTests(unittest.TestCase):
             member(tar, 'alias', link='oh-my-zsh/..')
             member(tar, 'escape', link='alias/../outside')
         with self.assertRaisesRegex(ValueError, 'link chain escapes'):
-            full.validate_payload(self.payload, self.record, self.policy, self.root / 'out')
+            validate_payload(self.payload, self.record, self.policy, self.root / 'out')
 
     def test_fortune_payload_rejects_old_databases_and_raw_quote_sources(self):
         policy = {**self.policy, 'components': ['fortune-mod']}
@@ -238,9 +249,9 @@ class FullDeploymentTests(unittest.TestCase):
                         member(tar, extra, b'unwanted')
                 if extra:
                     with self.assertRaisesRegex(ValueError, 'fortune payload'):
-                        full.validate_payload(self.payload, self.record, policy)
+                        validate_payload(self.payload, self.record, policy)
                 else:
-                    full.validate_payload(self.payload, self.record, policy)
+                    validate_payload(self.payload, self.record, policy)
 
     def test_native_payload_requires_exact_runtime_rpms(self):
         for component, label in (('erlang', 'Erlang'), ('ffmpeg', 'FFmpeg')):
@@ -308,7 +319,7 @@ class FullDeploymentTests(unittest.TestCase):
 
     def _release(self, temp):
         location = temp / 'release'
-        full.validate_payload(self.payload, self.record, self.policy, location)
+        validate_payload(self.payload, self.record, self.policy, location)
         return location
 
 

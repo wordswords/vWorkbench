@@ -29,5 +29,6 @@ hqconfig/**
 textidote.jar
 
 .aider*
+__pycache__/
 /.docker-release/
 /.payload-builds/

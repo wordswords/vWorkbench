@@ -3,14 +3,14 @@ import json
 import os
 from pathlib import Path
 import re
-import runpy
 import shutil
 import subprocess
 import tempfile
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1]
+from vworkbench.compose_docker_release import collect
+from vworkbench.files import ROOT
 
 
 class DockerReleaseInputsTest(unittest.TestCase):
@@ -103,6 +103,9 @@ esac
                                             capture_output=True, text=True, timeout=10)
                     self.assertEqual(result.returncode, 125, result.stdout + result.stderr)
                     self.assertIn('container created but failed to start', (out / 'run.log').read_text())
+                    timing = (out / 'timings.tsv').read_text()
+                    self.assertRegex(timing, r'(?m)^base-image\t\d+\tok$')
+                    self.assertRegex(timing, r'(?m)^seed-containers\t\d+\texit-125$')
                     if keep:
                         self.assertEqual((out / 'failed-containers').read_text(), 'builder=fixture-container\ntarget=\n')
                         self.assertTrue((out / 'builder-cid').exists())
@@ -116,7 +119,6 @@ esac
 
 class ComposeInputCollectionTest(unittest.TestCase):
     def test_copies_only_locked_paths_and_rejects_changed_bytes(self):
-        collect = runpy.run_path(str(ROOT / 'bin/compose-docker-release.py'))['collect']
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             archive = root / 'archive'
