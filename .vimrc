@@ -283,10 +283,7 @@ var NERDTreeShowHidden = 1
 # Avoid re-reading every closed directory on refresh
 var NERDTreeLazyDirRefresh = 1
 
-# Do not display clean-file Git markers
-var NERDTreeGitStatusShowClean = 0
 
-#
 # Pressing <LEFT> cursor toggles NerdTree
 #
 noremap <LEFT> :NERDTreeToggle<CR>
@@ -361,9 +358,9 @@ noremap <F12> :Goyo<CR> " this toggles distraction-free mode
 # [END] Goyo CONFIG
 # [START] nerdtree-git-plugin CONFIG
 g:NERDTreeGitStatusUseNerdFonts = 1 # default: 0
-g:NERDTreeGitStatusShowClean = 1 # default: 0
-g:NERDTreeGitStatusUntrackedFilesMode = 'all' # heavy feature default:normal
-g:NERDTreeGitStatusShowIgnored = 1 # heavy feature may cost time. default: 0
+g:NERDTreeGitStatusShowClean = 0 # default: 0
+g:NERDTreeGitStatusUntrackedFilesMode = 'normal' # heavy feature default:normal
+g:NERDTreeGitStatusShowIgnored = 0 # heavy feature may cost time. default: 0
 g:NERDTreeGitStatusIndicatorMapCustom = { Modified: '✹',
                                           Staged: '✚',
                                           Untracked: '✭',
