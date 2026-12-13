@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import runpy
@@ -10,11 +11,44 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 BUILD = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'bin/build-payload.py'))
 
 
 class PayloadBuilderTests(unittest.TestCase):
+    def test_default_build_uses_a_fresh_directory_and_embeds_host_inventory(self):
+        main = BUILD['main']
+        data = BUILD['LOCK']['read_lock']()
+        state = data['platform_bases']['almalinux-9.9-x86_64-observed']
+        output = io.StringIO()
+        with tempfile.TemporaryDirectory() as temp, patch.object(Path, 'cwd', return_value=Path(temp)), \
+             patch.dict(BUILD['FULL'], local_build_state=lambda data: state), \
+             patch.dict(main.__globals__, build_payload=lambda build: builds.append(build) or 2), \
+             contextlib.redirect_stdout(output):
+            builds = []
+            self.assertEqual(main([]), 2)
+            self.assertEqual(main([]), 2)
+            self.assertNotEqual(builds[0].bundle, builds[1].bundle)
+            for build in builds:
+                self.assertEqual(build.bundle.parent, Path(temp).resolve() / '.payload-builds')
+                self.assertEqual(build.spec['base'], state)
+                self.assertEqual(build.spec['result'], state)
+                self.assertIn(str(build.bundle), output.getvalue())
+
+    def test_explicit_bundle_and_baselines_still_work(self):
+        main = BUILD['main']
+        base = 'almalinux-9.9-x86_64-observed'
+        data = BUILD['LOCK']['read_lock']()
+        data['platform_bases']['other'] = data['platform_bases'][base]
+        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()), \
+             patch.dict(BUILD['LOCK'], read_lock=lambda: data), \
+             patch.dict(main.__globals__, build_payload=lambda build: specs.append(build.spec) or 0):
+            specs = []
+            self.assertEqual(main([str(Path(temp) / 'same'), base]), 0)
+            self.assertEqual(main([str(Path(temp) / 'distinct'), base, 'other']), 0)
+        self.assertEqual([(s['base'], s['result']) for s in specs], [(base, base), (base, 'other')])
+
     def test_smoke_invocation_reads_only_explicit_fixture_input(self):
         script = '''
 import runpy, sys
@@ -87,6 +121,20 @@ assert sys.stdin.read() == 'caller input'
             for value in (media['docker_base']['image'], media['docker_base']['platform_manifest'],
                           media['bare_metal']['iso_url'], media['bare_metal']['sha256']):
                 self.assertIn(value, output.getvalue())
+
+    def test_pi_is_locked_as_the_core_coding_assistant(self):
+        data = BUILD['LOCK']['read_lock']()
+        name = '@earendil-works/pi-coding-agent'
+        npm = data['npm_builds'][name]
+        lock = BUILD['ROOT'] / npm['path']
+        self.assertEqual(BUILD['FULL']['sha'](lock), npm['sha256'])
+        packages = json.loads(lock.read_text())['packages']
+        self.assertEqual(packages['']['dependencies'], {name: data['versions'][name]})
+        self.assertIn(npm['command'], packages[f'node_modules/{name}']['bin'])
+        self.assertIn(npm['command'], data['full_policy']['commands'])
+        self.assertIn(name, data['full_policy']['components'])
+        self.assertNotIn('aider', data['full_policy']['commands'])
+        self.assertNotIn('vim-zai.vim', data['git_groups']['vim'])
 
     def test_joplin_cli_is_not_part_of_core(self):
         data = BUILD['LOCK']['read_lock']()

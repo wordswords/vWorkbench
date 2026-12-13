@@ -127,9 +127,6 @@ if (( $+commands[jira] )); then
         jira issue list -a "$assignee" -s~Done
     }
 fi
-if [[ -x $HOME/.dotfiles/bin/aider-wrapper.sh ]]; then
-    alias aider='"$HOME/.dotfiles/bin/aider-wrapper.sh"'
-fi
 if (( ! $+commands[bat] && $+commands[batcat] )); then
     alias bat=batcat
 fi

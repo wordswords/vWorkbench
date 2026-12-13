@@ -64,16 +64,6 @@ class DeployLockTests(unittest.TestCase):
                     lines = (ROOT / script).read_text().splitlines()
                     self.assertIn(f"block {script}", "\n".join(lines[:6]))
 
-    def test_playwright_ffmpeg_allows_only_the_exact_locked_integer_revision(self):
-        data = {'versions': {'playwright-ffmpeg': '1011', 'other': '1011'},
-                'artifacts': {'playwright-ffmpeg': {'revision': '1011'}}}
-        self.assertEqual(lock.pinned_version(data, 'playwright-ffmpeg'), '1011')
-        with self.assertRaisesRegex(ValueError, 'no exact release'):
-            lock.pinned_version(data, 'other')
-        data['artifacts']['playwright-ffmpeg']['revision'] = '1012'
-        with self.assertRaisesRegex(ValueError, 'no exact release'):
-            lock.pinned_version(data, 'playwright-ffmpeg')
-
     def test_ffmpeg_snapshot_version_must_match_the_pinned_full_commit(self):
         commit = 'e31778ac9ca14d76061f2bc23517a3e0824094e3'
         data = {'versions': {'ffmpeg': '9.1.git-e31778ac9ca1'},

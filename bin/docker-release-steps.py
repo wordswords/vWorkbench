@@ -141,13 +141,14 @@ def replay(data, plan):
 
 
 def smoke_user_config(release, home):
-    """Run real linked dotfiles, not the minimal Vim/Playwright fixtures."""
+    """Run real linked dotfiles, not the minimal payload fixtures."""
     from tempfile import TemporaryDirectory
 
     env = {'HOME': str(home), 'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'TERM': 'xterm-256color'}
     shell = subprocess.run(['zsh', '-ilc',
                             'test "${commands[vim]}" = "$HOME/.local/share/vworkbench/current/bin/vim" && '
-                            'bat --version && aider --no-check-update --version'],
+                            'test "${commands[pi]}" = "$HOME/.local/share/vworkbench/current/bin/pi" && '
+                            'bat --version && pi --version'],
                            env=env, cwd=home, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            timeout=90)
     require(shell.returncode == 0 and not shell.stderr,
@@ -172,7 +173,7 @@ def smoke_user_config(release, home):
     plan = subprocess.check_output([str(release / 'bin/tmuxinator'), 'debug', 'development'],
                                    env=env, cwd=home, text=True, timeout=20)
     require('new-session' in plan and '-s hack' in plan, 'tmuxinator did not render the development session')
-    print('PASS real Zsh startup, Aider and bat commands, linked Vim config, and tmux/tmuxinator', flush=True)
+    print('PASS real Zsh startup, Pi and bat commands, linked Vim config, and tmux/tmuxinator', flush=True)
 
 
 def smoke(data, profile, release):
@@ -206,24 +207,6 @@ im.save(sys.argv[2])
         text = invoke(str(release / 'bin/imageocr'), image, env=env, timeout=45)
         require('WORKBENCH OCR' in text, f'Unexpected OCR text: {text}')
         print('PASS installed OCR', flush=True)
-        env['PLAYWRIGHT_BROWSERS_PATH'] = str(release / 'browsers')
-        invoke(python, '-IB', '-c', '''
-import site, sys
-site.addsitedir(sys.argv[1])
-from playwright.sync_api import sync_playwright
-with sync_playwright() as p:
-    for channel in (None, 'chromium'):
-        browser = p.chromium.launch(channel=channel)
-        page = browser.new_page()
-        page.set_content('<title>Sealed offline</title>')
-        assert page.title() == 'Sealed offline'
-        assert browser.version == sys.argv[2], browser.version
-        page.screenshot(path=sys.argv[3])
-        browser.close()
-''', str(release / 'python-tools/aider-chat'), data['versions']['playwright-chromium'],
-               str(home / 'browser.png'), env=env, timeout=60)
-        require((home / 'browser.png').read_bytes().startswith(b'\x89PNG'), 'Chromium did not write a PNG')
-        print('PASS installed Playwright Chromium and headless shell', flush=True)
 
 
 def required_rpms(plan):

@@ -85,8 +85,8 @@ start() {
 repo_files=(deploy.sh deploy.versions.yaml "$plan" moore.txt.tgz README.md
             .vimrc .zshrc .zshenv .p10k.zsh .tmux.conf .tmuxinator.development.yml
             bin/docker-entrypoint.sh bin/docker-release-steps.py bin/build-payload.py bin/deploy-full.py bin/deploy-lock.py bin/deploy-desktop.py
-            bin/install-uv.sh bin/compile-python-almalinux.sh bin/imageocr.py bin/vim-python-env.py
-            bin/with-vworkbench-secret.sh bin/aider-wrapper.sh bin/python-env-common.sh bin/ai.sh locks/npm)
+            bin/install-uv.sh bin/compile-python-almalinux.sh bin/imageocr.py
+            bin/with-vworkbench-secret.sh bin/python-env-common.sh bin/ai.sh locks/npm)
 seed() {
     local container=$1 repo=$2
     docker exec "$container" install -d "$repo" /inputs

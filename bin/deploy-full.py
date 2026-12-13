@@ -572,6 +572,22 @@ def apply(name, root, data, check):
         print(f'{name}: installed from sealed bundle at {dest}')
 
 
+def local_build_state(data):
+    """Capture a build-ready host as both target states, without changing it."""
+    if data['schema'] != 1:
+        raise ValueError('unsupported lock schema')
+    host = platform()
+    policy = data['full_policy']
+    if any(host[key] != policy[key] for key in ('os', 'arch')):
+        raise ValueError(f'unsupported host for a local build: {host["os"]} {host["arch"]}; '
+                         'see README for the Docker build')
+    state = baseline()
+    target_media(data, state['platform'])
+    validate_build_prerequisites(state, data)
+    validate_target_states(state, state, data)
+    return state
+
+
 def auto_deploy(data):
     if os.geteuid() == 0:
         raise ValueError('run deployment as the target user, not as root')
@@ -589,17 +605,7 @@ def auto_deploy(data):
             raise ValueError(f'unsealed or interrupted build at {bundle}; inspect build-report.json '
                              'if present and move the bundle aside before retrying. '
                              'Use full PROFILE BUNDLE for an independently sealed release.')
-        if data['schema'] != 1:
-            raise ValueError('unsupported lock schema')
-        host = platform()
-        policy = data['full_policy']
-        if any(host[key] != policy[key] for key in ('os', 'arch')):
-            raise ValueError(f'unsupported host for a local build: {host["os"]} {host["arch"]}; '
-                             'see README for the Docker build')
-        state = baseline()
-        target_media(data, state['platform'])
-        validate_build_prerequisites(state, data)
-        validate_target_states(state, state, data)
+        state = local_build_state(data)
         make_home_directories(home, shared)
         build_data = {**data, 'platform_bases': {name: state}}
         builder = runpy.run_path(str(ROOT / 'bin/build-payload.py'))

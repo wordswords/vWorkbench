@@ -31,11 +31,17 @@ class UserConfigurationTests(unittest.TestCase):
         return subprocess.run(args, env=self.env, cwd=self.home, stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, timeout=15, check=True)
 
-    def test_aider_wrapper_finds_bundled_executable_in_home_with_spaces(self):
-        self.executable('aider', 'printf "%s\\n" "$@"\n')
-        result = self.run_command(str(ROOT / 'bin/aider-wrapper.sh'), '--version')
-        self.assertEqual(result.stdout.splitlines()[-1], '--version')
-        self.assertFalse(result.stderr)
+    @unittest.skipUnless(ZSH, 'requires Zsh')
+    def test_pi_prefers_sealed_release_and_falls_back_to_standalone_install(self):
+        shutil.copyfile(ROOT / '.zshenv', self.home / '.zshenv')
+        sealed = self.executable('pi', 'echo sealed\n')
+        standalone = self.home / '.pi/agent/bin/pi'
+        standalone.parent.mkdir(parents=True)
+        standalone.write_text('#!/bin/sh\necho standalone\n')
+        standalone.chmod(0o755)
+        self.assertEqual(self.run_command(ZSH, '-c', 'pi').stdout.strip(), 'sealed')
+        sealed.unlink()
+        self.assertEqual(self.run_command(ZSH, '-c', 'pi').stdout.strip(), 'standalone')
 
     @unittest.skipUnless(ZSH, 'requires Zsh')
     def test_login_and_noninteractive_shell_work_without_rust_or_network(self):

@@ -166,9 +166,6 @@ def resolve_python(data, name, interpreter):
 
 def pinned_version(data, key):
     version = data["versions"].get(key)
-    if isinstance(version, str) and key == "playwright-ffmpeg" and re.fullmatch(r"[1-9][0-9]*", version):
-        if data.get("artifacts", {}).get(key, {}).get("revision") == version:
-            return version
     if key == "ffmpeg":
         base = data.get("ffmpeg_build", {}).get("source_release", "")
         commit = data.get("git", {}).get(key, {}).get("commit", "")

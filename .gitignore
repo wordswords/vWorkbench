@@ -30,3 +30,4 @@ textidote.jar
 
 .aider*
 /.docker-release/
+/.payload-builds/

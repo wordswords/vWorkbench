@@ -7,6 +7,10 @@ typeset -U path PATH
 if [[ -d $HOME/.local/share/vworkbench/current/bin ]]; then
     path=("$HOME/.local/share/vworkbench/current/bin" $path)
 fi
+# Use a standalone Pi installation when no sealed Pi is available.
+if [[ -x $HOME/.pi/agent/bin/pi ]]; then
+    path+=("$HOME/.pi/agent/bin")
+fi
 
 syncnotes() {
     ~/bin/joplin sync

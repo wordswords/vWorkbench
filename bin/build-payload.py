@@ -25,13 +25,11 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = runpy.run_path(str(ROOT / 'bin/deploy-lock.py'))
 FULL = runpy.run_path(str(ROOT / 'bin/deploy-full.py'))
-BROWSERS = ('playwright-chromium', 'playwright-headless-shell', 'playwright-ffmpeg')
 ARTIFACTS = ('aws', 'delta', 'hugo', 'shfmt', 'texidote', 'fnm', 'pandoc', 'mcfly',
              'fabric', 'cloudflare-speed-cli')
-PROFILES = {'aider-chat': 'aider', 'asciinema': 'asciinema', 'epy-reader': 'epy',
+PROFILES = {'asciinema': 'asciinema', 'epy-reader': 'epy',
             'ocr': 'imageocr', 'shell-gpt': 'sgpt', 'vim-vint': 'vint', 'yt-dlp': 'yt-dlp'}
-LAUNCHER = '''import os
-import runpy
+LAUNCHER = '''import runpy
 import site
 import sys
 from importlib.metadata import distribution
@@ -39,8 +37,6 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 profile, command = sys.argv[1:3]
-if profile == 'aider-chat' and (root / 'browsers').is_dir():
-    os.environ['PLAYWRIGHT_BROWSERS_PATH'] = str(root / 'browsers')
 site.addsitedir(str(root / 'python-tools' / profile))
 sys.argv = [command, *sys.argv[3:]]
 if profile == 'ocr':
@@ -199,18 +195,14 @@ class Build:
         invoke(str(ROOT / 'bin/install-uv.sh'), env=self.env)
         self.uv = str(self.home / '.local/share/vworkbench/uv' / self.data['versions']['uv'] / 'uv')
 
-    def python_profile(self, profile, command=None):
+    def python_profile(self, profile, command):
         abi = self.data['python'][profile]['abi']
-        minor = {'cpython-39': '3.9', 'cpython-312': '3.12'}[abi]
-        if command:
-            path = f'python-tools/{profile}'
-        else:
-            path = f'vim-python/{profile}/lib/python{minor}/site-packages'
+        path = f'python-tools/{profile}'
         target = self.stage / path
         requirements = self.work / f'{profile}.requirements.txt'
         requirements.write_text(invoke(sys.executable, str(ROOT / 'bin/deploy-lock.py'),
                                        'python-requirements', profile))
-        interpreter = self.python if minor == '3.12' else '/usr/bin/python3'
+        interpreter = self.python
         if invoke(interpreter, '-IB', '-c', 'import sys; print(sys.implementation.cache_tag)').strip() != abi:
             raise ValueError(f'wheel profile {profile} needs {abi}')
         target.mkdir(parents=True)
@@ -227,18 +219,17 @@ class Build:
         expected = {re.sub(r'[-_.]+', '-', key).lower(): value for key, value in expected.items()}
         if {k: wheel_version(v) for k, v in installed.items()} != {k: wheel_version(v) for k, v in expected.items()}:
             raise ValueError(f'installed wheel metadata disagrees with profile {profile}')
-        if command:
-            version = expected['pytesseract' if profile == 'ocr' else profile]
-            if profile != 'ocr' and not any(e.group == 'console_scripts' and e.name == command
-                                           for d in wheels if re.sub(r'[-_.]+', '-', d.metadata['Name']).lower() == profile
-                                           for e in d.entry_points):
-                raise ValueError(f'no installed entry point for {command}')
-            executable(self.stage / 'bin' / command,
-                       '#!/bin/sh\nset -eu\n'
-                       'root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)\n'
-                       f'exec "$root/{self.python_path}" -IB "$root/libexec/run-python-tool.py" '
-                       f'{shlex.quote(profile)} {shlex.quote(command)} "$@"\n')
-            self.receipt(profile, f'bin/{command}', version, profile=profile)
+        version = expected['pytesseract' if profile == 'ocr' else profile]
+        if profile != 'ocr' and not any(e.group == 'console_scripts' and e.name == command
+                                       for d in wheels if re.sub(r'[-_.]+', '-', d.metadata['Name']).lower() == profile
+                                       for e in d.entry_points):
+            raise ValueError(f'no installed entry point for {command}')
+        executable(self.stage / 'bin' / command,
+                   '#!/bin/sh\nset -eu\n'
+                   'root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)\n'
+                   f'exec "$root/{self.python_path}" -IB "$root/libexec/run-python-tool.py" '
+                   f'{shlex.quote(profile)} {shlex.quote(command)} "$@"\n')
+        self.receipt(profile, f'bin/{command}', version, profile=profile)
         for name, version in sorted(installed.items()):
             self.components.append({'name': name, 'version': version, 'type': 'library',
                                     'purl': f'pkg:pypi/{quote(name)}@{quote(version)}',
@@ -292,26 +283,6 @@ class Build:
             shutil.copyfile(binaries[0], self.stage / path)
             (self.stage / path).chmod(0o755)
         self.receipt(name, path, art['version'], source=art['sha256'])
-
-    def browser(self, name):
-        source, art = self.artifact_source(name)
-        path = FULL['relative']('browsers/' + art['install_directory'])
-        dest = self.stage / path
-        dest.mkdir(parents=True)
-        with zipfile.ZipFile(source) as archive:
-            for entry in archive.infolist():
-                target = dest / FULL['relative'](entry.filename)
-                mode = entry.external_attr >> 16
-                if entry.is_dir():
-                    target.mkdir(parents=True, exist_ok=True)
-                elif stat.S_IFMT(mode) in (0, stat.S_IFREG):
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with archive.open(entry) as src, target.open('xb') as output:
-                        shutil.copyfileobj(src, output)
-                    target.chmod(0o755 if mode & 0o111 else 0o644)
-                else:
-                    raise ValueError(f'unsupported browser ZIP entry: {entry.filename}')
-        self.receipt(name, str(path), art['version'], revision=art['revision'], source=art['sha256'])
 
     def fetch_git(self, name):
         entry = self.data['git'][name]
@@ -564,7 +535,7 @@ class Build:
                     or not re.fullmatch(r'sha512-[A-Za-z0-9+/]{86}==', row['integrity'])):
                 raise ValueError(f'invalid npm lock for {path}')
         build = self.work / f'{name}-build'
-        build.mkdir()
+        build.mkdir(parents=True)
         (build / 'package.json').write_text(json.dumps({**root, 'private': True}))
         package_lock = build / 'package-lock.json'
         package_lock.write_text(json.dumps(lock))
@@ -1453,13 +1424,11 @@ os.execv(sys.argv[1], sys.argv[1:])
             prefix = offline_prefix()
             try:
                 invoke(*prefix, '/usr/bin/true', cwd=home, env=env)
-                for command in [*ARTIFACTS, *PROFILES.values(), 'vim']:
+                for command in [*ARTIFACTS, *PROFILES.values(), 'pi', 'vim']:
                     path = relocated / 'bin' / command
                     if command == 'imageocr' or not path.is_file():
                         continue
-                    flags = ['--no-check-update', '--version'] if command == 'aider' else ['--version']
-                    if command == 'hugo':
-                        flags = ['version']
+                    flags = ['version'] if command == 'hugo' else ['--version']
                     self.attempt(f'smoke/{command}', lambda p=path, f=flags:
                                  invoke(*prefix, str(p), *f, cwd=home, env=env, timeout=40))
                     if f'smoke/{command}' not in self.failures:
@@ -1521,23 +1490,6 @@ os.execv(sys.argv[1], sys.argv[1:])
                     self.attempt('smoke/fortune', lambda: self.smoke_fortune(relocated, prefix, home, env))
                     if 'smoke/fortune' not in self.failures:
                         self.smoke_passes.append('fortune')
-                if set(BROWSERS) <= self.spec['components'].keys():
-                    env['PLAYWRIGHT_BROWSERS_PATH'] = str(relocated / 'browsers')
-                    self.attempt('smoke/playwright-chromium', lambda: invoke(
-                        *prefix, str(relocated / self.python_path), '-IB', '-c',
-                        'import site,sys\nsite.addsitedir(sys.argv[1])\n'
-                        'from playwright.sync_api import sync_playwright\n'
-                        'with sync_playwright() as p:\n'
-                        ' for channel in (None, "chromium"):\n'
-                        '  browser = p.chromium.launch(channel=channel)\n'
-                        '  page = browser.new_page()\n'
-                        '  page.set_content("<title>workbench offline</title>")\n'
-                        '  assert page.title() == "workbench offline"\n'
-                        '  assert browser.version == sys.argv[2], browser.version\n'
-                        '  browser.close()\n', str(relocated / 'python-tools/aider-chat'),
-                        self.data['versions']['playwright-chromium'], cwd=home, env=env, timeout=45))
-                    if 'smoke/playwright-chromium' not in self.failures:
-                        self.smoke_passes.append('playwright-chromium')
                 if (relocated / 'bin/imageocr').is_file():
                     # Full OCR also needs the signed Tesseract RPMs on the target.
                     self.attempt('smoke/ocr-imports', lambda: invoke(
@@ -1550,18 +1502,6 @@ os.execv(sys.argv[1], sys.argv[1:])
                     self.attempt('smoke/ycm', lambda: self.smoke_ycm(relocated, prefix, home, env))
                     if 'smoke/ycm' not in self.failures:
                         self.smoke_passes.append('ycm')
-                if {'vim', 'git/vim-zai.vim', 'zai-runtime'} <= self.spec['components'].keys():
-                    vimrc = Path(home) / 'zai-smoke.vim'
-                    vimrc.write_text('set packpath^=~/.local/share/vworkbench/current/vim\n'
-                                     'packadd zai.vim\n'
-                                     'execute "py3file " .. fnameescape($VWB_VIM_HELPER)\n'
-                                     'py3 import openai, requests, tiktoken; assert openai.__file__.startswith(__import__("os").environ["HOME"])\n')
-                    env['VWB_VIM_HELPER'] = str(ROOT / 'bin/vim-python-env.py')
-                    self.attempt('smoke/vim-zai', lambda: invoke(
-                        *prefix, str(relocated / 'bin/vim'), '-Nu', 'NONE', '-i', 'NONE',
-                        '-es', '-V1', '-S', str(vimrc), '-c', 'qa!', cwd=home, env=env, timeout=45))
-                    if 'smoke/vim-zai' not in self.failures:
-                        self.smoke_passes.append('vim-zai')
             finally:
                 relocated.rename(self.stage)
 
@@ -1606,17 +1546,9 @@ def build_payload(build):
     if hasattr(build, 'uv'):
         for name, command in PROFILES.items():
             build.attempt(name, lambda n=name, c=command: build.python_profile(n, c))
-        for name in ('vim-cpython-39', 'vim-cpython-312'):
-            build.attempt(name, lambda n=name: build.python_profile(n))
-        if all(n not in build.failures for n in ('vim-cpython-39', 'vim-cpython-312')):
-            build.receipt('zai-runtime', 'vim-python', build.data['python']['vim-cpython-312']['roots'][0].split('==')[1],
-                          python_requirements='vim-cpython-39,vim-cpython-312')
     for name in ARTIFACTS:
         if name in build.data['artifacts']:
             build.attempt(name, lambda n=name: build.artifact(n))
-    for name in BROWSERS:
-        if name in build.data['artifacts']:
-            build.attempt(name, lambda n=name: build.browser(n))
     build.git_sources()
     if 'git/fzf' in build.spec['components']:
         build.attempt('fzf', build.build_fzf)
@@ -1645,13 +1577,33 @@ def build_payload(build):
     return build.finish()
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('bundle', type=Path)
-    parser.add_argument('base')
-    parser.add_argument('result')
-    args = parser.parse_args()
-    return build_payload(Build(args.bundle, args.base, args.result))
+    parser.add_argument('bundle', type=Path, nargs='?',
+                        help='output directory (default: a fresh directory under ./.payload-builds)')
+    parser.add_argument('base', nargs='?',
+                        help='locked base inventory (default: the current build host)')
+    parser.add_argument('result', nargs='?',
+                        help='locked result inventory (default: same as base)')
+    args = parser.parse_args(argv)
+    data = LOCK['read_lock']()
+    base = args.base
+    if base is None:
+        state = FULL['local_build_state'](data)
+        base = 'local'
+        data = {**data, 'platform_bases': {base: state}}
+    result = base if args.result is None else args.result
+    bundle = args.bundle
+    if bundle is None:
+        output = Path.cwd() / '.payload-builds'
+        output.mkdir(exist_ok=True)
+        bundle = Path(tempfile.mkdtemp(prefix='build-', dir=output))
+    print(f'Building locked payload at {bundle.resolve()}', flush=True)
+    build = Build(bundle, base, result, data=data)
+    if args.base is None:
+        # Keep the specification sealable without writing a named inventory to the lock.
+        build.spec.update(base=state, result=state)
+    return build_payload(build)
 
 
 if __name__ == '__main__':

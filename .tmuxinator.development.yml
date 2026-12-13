@@ -8,7 +8,7 @@ windows:
       layout: main-vertical
       panes:
         - vim
-        - 'printf "%s\n" "Run aider when you want an assistant in this repository."'
+        - 'printf "%s\n" "Run pi when you want a coding assistant in this repository."'
   - logs:
       panes:
         - 'if [ -f log/development.log ]; then tail -F log/development.log; else printf "%s\n" "No log/development.log yet."; fi'

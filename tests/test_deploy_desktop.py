@@ -39,8 +39,7 @@ class DesktopExtrasTests(unittest.TestCase):
         self.assertFalse(desktop.intersection(lock['full_policy']['components']))
         self.assertFalse(lock['full_policy']['base_flatpaks'])
         self.assertFalse({'snapd', 'xclip', 'xsel'}.intersection(lock['full_policy']['base_rpms']))
-        self.assertTrue({'nspr', 'nss', 'nss-util', 'mesa-libgbm'} <= set(lock['full_policy']['base_rpms']))
-        self.assertTrue({'playwright-chromium', 'ffmpeg', 'ocr'} <= set(lock['full_policy']['components']))
+        self.assertTrue({'@earendil-works/pi-coding-agent', 'ffmpeg', 'ocr'} <= set(lock['full_policy']['components']))
 
     def test_optional_profile_checks_and_activates_separately_and_reruns(self):
         with patch.dict(DEPLOY.__globals__, require_target=lambda target: None), \

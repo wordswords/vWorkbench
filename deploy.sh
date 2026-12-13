@@ -32,10 +32,9 @@ case "$1" in
     python-tools)
         "$root/bin/install-python-tools.sh"
         "$root/bin/install-yt-clip.sh"
-        "$root/bin/deploy-vibe-coding-tools.sh"
         ;;
     *)
-        echo "Usage: $0 [auto | --check [PROFILE BUNDLE] | capture-base [--name NAME [--write]] | full-spec BASE RESULT | build-payload BUNDLE BASE RESULT | stage-rpms BASE RESULT BUNDLE | seal-full PROFILE BUNDLE [--write] | full PROFILE BUNDLE | desktop-{wsl2,almalinux} [PROFILE BUNDLE [--check]] | capture [--host] [--remote] [--write] | resolve-python PROFILE PYTHON [--write] | git-group GROUP | checkout NAME DEST | version NAME | python-tools]" >&2
+        echo "Usage: $0 [auto | --check [PROFILE BUNDLE] | capture-base [--name NAME [--write]] | full-spec BASE RESULT | build-payload [BUNDLE [BASE [RESULT]]] | stage-rpms BASE RESULT BUNDLE | seal-full PROFILE BUNDLE [--write] | full PROFILE BUNDLE | desktop-{wsl2,almalinux} [PROFILE BUNDLE [--check]] | capture [--host] [--remote] [--write] | resolve-python PROFILE PYTHON [--write] | git-group GROUP | checkout NAME DEST | version NAME | python-tools]" >&2
         exit 2
         ;;
 esac

@@ -32,7 +32,7 @@ Welcome to my customized development environment setup, crafted to enhance produ
   * [Clipboard Management](#clipboard-management)
   * [Command line GenAI Stuff](#command-line-genai-stuff)
   * [Fabric](#fabric)
-  * [Aider](#aider)
+  * [Pi](#pi)
   * [Productivity Shortcuts](#productivity-shortcuts)
     + [Tmux](#tmux)
       - [Preconfigured Tmuxinator 'Hack' session](#preconfigured-tmuxinator-hack-session)
@@ -50,7 +50,6 @@ Welcome to my customized development environment setup, crafted to enhance produ
   * [VIM Regex](#vim-regex)
   * [Wildcards for Searching and Editing](#wildcards-for-searching-and-editing)
   * [Processing Files with `:argdo`](#processing-files-with-argdo)
-  * [Zai](#zai)
   * [Tagbar Plugin](#tagbar-plugin)
 - [Additional Notes](#additional-notes)
   * [Tmux](#tmux-1)
@@ -129,7 +128,7 @@ There are many other dotfiles that are located in `~/.*` which you will find ins
 
 ### Optional credentials
 
-Run `~/.dotfiles/bin/setup-secrets-dir.sh openai` for Shell-GPT (`ai`, `aisesh`), or use `deepseek` for the Aider shell alias. Input is hidden; each credential is stored as a plain-text file readable only by your account (mode `0600` in a `0700` directory). An API key already set in the command's environment takes precedence. Without a stored credential, the application can use its own login or configuration.
+Run `~/.dotfiles/bin/setup-secrets-dir.sh openai` for Shell-GPT (`ai`, `aisesh`). Pi manages its own provider login. Input is hidden; each credential is stored as a plain-text file readable only by your account (mode `0600` in a `0700` directory). An API key already set in the command's environment takes precedence. Without a stored credential, the application can use its own login or configuration.
 
 For commands that need explicit access, run `~/.dotfiles/bin/with-vworkbench-secret.sh FEATURE COMMAND [ARG ...]`, for example `~/.dotfiles/bin/with-vworkbench-secret.sh openai vim` if you want Vim and its plugins to receive `OPENAI_API_KEY`. The same helper supports `borg` (`BORG_PASSPHRASE`) and `mozilla-vpn` (`MOZ_TOKEN`). Set up Joplin sync and Fabric credentials in those applications; deployment does not import a Joplin account or overwrite its sync settings.
 
@@ -137,20 +136,20 @@ If upgrading, old `SECRETS/*.sh` files and `openaiapirc` are left in place but n
 
 ### Python tools
 
-The sealed release ships private Python runtimes and isolated dependencies for asciinema, Shell-GPT, Vint, epy, yt-dlp and Aider. The linked Zsh configuration puts `~/.local/share/vworkbench/current/bin` on `PATH` even for non-interactive Zsh. In other shells add it explicitly, for example `export PATH="$HOME/.local/share/vworkbench/current/bin:$PATH"`. No activation is needed, and vWorkbench does not replace the shell's `python` or `pip` commands.
+The sealed release ships private Python runtimes and isolated dependencies for asciinema, Shell-GPT, Vint, epy, and yt-dlp. Pi uses the release’s private Node.js runtime. The linked Zsh configuration puts `~/.local/share/vworkbench/current/bin` on `PATH` even for non-interactive Zsh. In other shells add it explicitly, for example `export PATH="$HOME/.local/share/vworkbench/current/bin:$PATH"`. No activation is needed, and vWorkbench does not replace the shell's `python` or `pip` commands.
 
-The full headless release includes the `imageocr` launcher, its Python dependencies, and a locked Tesseract RPM in the Docker result. A separate OCR install outside the full release still needs native Tesseract. Zai uses packages matching Vim's embedded Python. The headless bundle includes Playwright alongside Aider and its pinned Chromium artifacts; that is separate from an interactive browser or an optional Zai browser setup.
+The full headless release includes the `imageocr` launcher, its Python dependencies, and a locked Tesseract RPM in the Docker result. A separate OCR install outside the full release still needs native Tesseract.
 
 The headless release bundles YouCompleteMe's identifier completion and Jedi-based Python completion. It builds the native `ycm_core` against the pinned private CPython 3.12 runtime and launches ycmd through the relocatable `ycm-python` command. It does not modify system Python, `/usr/local`, or linker configuration. The optional clangd, C#, TypeScript, Rust, and Java backends are not bundled or fetched by core deployment. To build just the private interpreter once its native prerequisites are present, run `bin/compile-python-almalinux.sh`.
 
-Run `./deploy.sh python-tools` to install the locked Python CLI tools on Linux x86-64. It requires the exact Python version listed under `cpython` in the lock. Install that interpreter separately or build it using `bin/compile-python-almalinux.sh` after provisioning the native build prerequisites. The Python Playwright package is locked, but automatic browser provisioning is blocked until the browser builds and OS packages are locked. Old tool environments, including `~/aider-venv`, are left untouched.
+Run `./deploy.sh python-tools` to install the locked Python CLI tools on Linux x86-64. It requires the exact Python version listed under `cpython` in the lock. Install that interpreter separately or build it using `bin/compile-python-almalinux.sh` after provisioning the native build prerequisites. This command does not install Pi; use the full release or the standalone setup below.
 
 ### Dependency lock
 
 [`deploy.versions.yaml`](deploy.versions.yaml) is YAML written in JSON-compatible syntax so it can be read by the system Python without first installing a YAML module. It contains Git commit IDs, release versions, hash-locked Python dependency trees, and an inventory of blocked installers. Full releases use the offline bundle workflow below. The legacy installers were removed because their package manager and bootstrap calls could resolve unpinned versions. A version observed on one machine is not a lock for an install transaction on another.
 
 - `./deploy.sh git-group vim`, `git-group zsh`, `git-group tmux`, and `git-group utilities` fetch detached checkouts at the recorded commits. They do not run upstream bootstrap scripts or replace mismatched existing checkouts. Vim loads its locked plugins as native packages; Vundle and TPM no longer install plugins on demand.
-- `./deploy.sh python-tools` installs only the versions and wheel hashes recorded in the lock. The uv bootstrap, CPython source, and the standalone AWS CLI, Delta, Hugo, and shfmt installers also verify the locked release artifact’s SHA-256. `bin/install-zai.sh` selects the profile matching Vim’s embedded Python (CPython 3.9 or 3.12); OCR has a separate locked profile.
+- `./deploy.sh python-tools` installs only the versions and wheel hashes recorded in the lock. The uv bootstrap, CPython source, and the standalone AWS CLI, Delta, Hugo, and shfmt installers also verify the locked release artifact’s SHA-256. OCR has a separate locked profile. The full build installs Pi from its integrity-pinned npm lockfile using `npm ci --ignore-scripts`.
 - `./deploy.sh capture > /tmp/vworkbench-versions.yaml` records commits from matching local checkouts. `--remote` resolves still-missing commits from remote HEAD and labels them as such. `--host` adds installed-package observations for review, not permission to install. Add `--write` only to deliberately replace the lock after reviewing the candidate.
 - To update a Python profile, edit its `roots` in the lock, then run `./deploy.sh resolve-python PROFILE /absolute/path/to/python` to produce a candidate YAML. Review it before rerunning with `--write`. Deployment itself never refreshes the lock or pulls the project checkout.
 
@@ -165,7 +164,7 @@ The full-release runner targets AlmaLinux x86-64. **Build** assembles and tests 
 | **Base / result** | Exact target inventories before and after the RPM transaction: OS ID, version and architecture; RPM name, epoch, version, release and architecture (NEVRA); Snap versions and revisions; and system Flatpak app/runtime refs and commits. Build-only dependencies belong on the builder, not automatically in the target result. |
 | **Staging tree** | The directory of user-local install outputs before activation, not a separate server or a copy of the build container. It can live entirely inside the builder container. Launchers in `bin/`, private runtimes, Vim packages, Oh My Zsh and tmux assets must work after relocation. |
 | **`payload.tar`** | The relocatable staging tree packaged as an archive. It is not a Docker image, a root-filesystem snapshot, or the entire list of changes a deploy makes. System RPMs and links to repository dotfiles are handled separately. |
-| **`sbom.cdx.json`** | A CycloneDX software bill of materials: a machine-readable inventory of the shipped output, including applicable transitive Python, npm, Ruby and Go packages, native components and browser artifacts. The tested bundle also inventoried the shipped RPMs. An SBOM is not a vulnerability scan. |
+| **`sbom.cdx.json`** | A CycloneDX software bill of materials: a machine-readable inventory of the shipped output, including applicable transitive Python, npm, Ruby and Go packages, and native components. The tested bundle also inventoried the shipped RPMs. An SBOM is not a vulnerability scan. |
 | **`deployment.json`** | Build-time specification naming the base and result, each component's actual relative path and version or commit (its *receipt*), and the relative paths of the payload, SBOM and signed RPMs. |
 | **Sealed profile** | Record in `deploy.versions.yaml` under `full_deployments.PROFILE`. It binds the base and result, receipts, SBOM inventory, SHA-256 of the payload and SBOM, and each RPM's NEVRA and SHA-256. The target reads this record, not the build-time specification. |
 
@@ -195,7 +194,13 @@ flowchart LR
 
 Use `./deploy.sh capture-base` with no arguments to print an inventory without updating the lock. Snap and Flatpak state must be identical in base and result: deployment neither installs nor refreshes them. The headless Docker profile locks both inventories as empty. RPM acquisition is build/release work: `./deploy.sh stage-rpms "$BASE" "$RESULT" "$BUNDLE"` asks DNF for only the exact recorded additions, verifies identities and signatures, and prints the RPM path list. It does not resolve dependencies on your behalf. If an exact RPM is no longer in the enabled repositories, recover it from a trusted snapshot or archive; do not substitute a newer build.
 
-**2. Build and assemble the bundle.** In a disposable, unprivileged builder on the matching platform, provision the locked build tools and runtime libraries, then use a fresh bundle directory. `BASE`, `RESULT` and `PROFILE` in these examples are lock-entry names; `BUNDLE` should be an absolute path available inside the container.
+**2. Build and assemble the bundle.** In a disposable, unprivileged builder on the matching platform, provision the locked build tools and runtime libraries. To build on a prepared AlmaLinux host without deploying, run:
+
+```bash
+./deploy.sh build-payload
+```
+
+This checks the same host prerequisites as `auto`, records the current host inventory as both base and result, and prints a fresh output directory under `./.payload-builds/`. It does not seal, deploy, or edit the lock. Pass `BUNDLE` to choose the output directory. For a separate target or RPM transaction, pass named lock inventories explicitly; if only `BASE` is supplied, `RESULT` defaults to it. Use a fresh bundle directory, with an absolute path available inside the container if building in Docker. `PROFILE` in the seal and deploy steps is also a lock-entry name.
 
 ```bash
 ./deploy.sh build-payload "$BUNDLE" "$BASE" "$RESULT"
@@ -244,7 +249,7 @@ There are three different kinds of checks. A passing fixture test or a successfu
 
 | Layer | How to run it and what it proves |
 | --- | --- |
-| **Repository regression tests** | Run `python3 -B -m unittest discover -s tests -v` from the checkout. [`tests/`](tests/) covers locked acquisition, payload and archive rules, fixture replay, RPM command construction, drift and tampering rejection, desktop separation, and clean-home Zsh, Aider and tmux behavior. The Docker-only test is skipped outside Docker; shell-specific tests skip if their tools are missing. These tests do not install a real release. |
+| **Repository regression tests** | Run `python3 -B -m unittest discover -s tests -v` from the checkout. [`tests/`](tests/) covers locked acquisition, payload and archive rules, fixture replay, RPM command construction, drift and tampering rejection, desktop separation, and clean-home Zsh, Pi command resolution, and tmux behavior. The Docker-only test is skipped outside Docker; shell-specific tests skip if their tools are missing. These tests do not install a real release. |
 | **Build and seal checks** | Run the complete `build-payload` gate in a network-enabled builder to acquire pinned inputs. Its smoke tests use a relocated tree, a temporary home and an isolated network namespace (or an already networkless Docker container). Require `complete: true` and no failures. Separately reconcile the persisted seal with the review output, rehash the payload and SBOM, verify the RPM signatures, and match the RPM paths, identities and hashes against the result-minus-base delta and the SBOM. |
 | **Real Docker replay** | Start two fresh containers from the same prepared base, copy in the same sealed checkout and bundle, and run the checks below as a non-root deployment user. This is the end-to-end test of the real artifacts and RPM transaction, not a fixture. |
 
@@ -262,7 +267,7 @@ To repeat the Docker gate:
 
 1. Prepare the target image and record its stock image digest and bootstrap inputs. The completed run started from `docker.io/library/almalinux@sha256:02df05719ef287ebd0df0a1eedb9172a00bd70703aed7b25660e426b8e0d6047` (AlmaLinux 9.9 x86-64). The actual replay base was that image **plus** the reviewed bootstrap prerequisites, trusted signing keys and the non-root `workbench` test account. The raw stock image does not match the prepared-base inventory. Use disposable containers, not a workstation, and ensure the test environment permits the required `unshare` calls.
 2. Verify HTTPS from the online container and verify that only loopback is present in the offline container. On both, capture the inventory before and after `./deploy.sh --check`; require identical inventories and no release pointer or managed Vim config link. Deploy with `./deploy.sh full` and compare the resulting inventory with the sealed result.
-3. Run workflows against **the activated release**, not the builder's `PATH`: FFmpeg media processing, Erlang and Elixir, the Alan Moore Fortune database, Vim/YCM Python completion, OCR of a generated image, and Playwright with both Chromium and the headless shell. The browser workflow uses a local test page and writes a PNG; it does not depend on a live site. Check that Joplin and the desktop release are absent.
+3. Run workflows against **the activated release**, not the builder's `PATH`: FFmpeg media processing, Erlang and Elixir, the Alan Moore Fortune database, Vim/YCM Python completion, OCR of a generated image, and Pi startup via `pi --version` without provider credentials. Check that Joplin and the desktop release are absent.
 4. Run `full` again on each target. Require the same `current` symlink, exactly one release directory, and the same package inventory. Verify that the online target still has working HTTPS.
 5. On the offline target, back up the SBOM, append a byte without changing the lock, then attempt another deploy. Require a SHA-256 mismatch, the same `current` target and the same package inventory. Restore the original SBOM even if the test fails.
 
@@ -334,7 +339,7 @@ If a deploy refuses an unmanaged dotfile, save or move that file explicitly befo
 
 #### Optional desktop extras (after the core deployment)
 
-The core is headless. Terminal Vim/YCM, Aider's headless Playwright browser, OCR, and FFmpeg stay in core. Headless Chromium still links to RPM libraries such as NSPR, NSS, X11 client libraries, and GBM. The locked result must include those libraries and their dependencies; it does not need a display server or desktop session. Joplin CLI is optional and not installed by vWorkbench pending a sandboxed launcher. Joplin Desktop, interactive browsers, Calibre, Alacritty, graphical clipboard helpers, and other desktop apps are separate optional extras. Run only the step for the machine you will use interactively:
+The core is headless. Terminal Vim/YCM, Pi, OCR, and FFmpeg stay in core. No display server or desktop session is needed. Joplin CLI is optional and not installed by vWorkbench pending a sandboxed launcher. Joplin Desktop, interactive browsers, Calibre, Alacritty, graphical clipboard helpers, and other desktop apps are separate optional extras. Run only the step for the machine you will use interactively:
 
 | Target | Step after core | Visual test environment |
 | --- | --- | --- |
@@ -349,12 +354,12 @@ There are no sealed desktop profiles yet. To create one, build the chosen apps a
 
 The following describes the full workbench; the exact release contents are defined by the sealed profile.
 
-- Customized VIM9 with numerous plugins, including Zai.
+- Customized Vim 9 with numerous plugins.
 - Oh My Zsh with Powerlevel10k. Compose opens a login Zsh; deploying to a host does not change the account's login shell.
 - Joplin CLI is optional and not bundled; existing installations and profiles are left alone.
 - Optional applications like the Golang JIRA CLI.
 - Elixir development environment. The headless payload builds Erlang/OTP from locked source and pairs it with the hash-locked upstream Elixir release for that OTP ABI. The relocatable `elixir`, `elixirc`, `iex`, and `mix` commands use the bundled Erlang, not a system installation. Hex packages are not installed by the payload.
-- Aider with DeepSeek for AI assistance.
+- Pi for agentic coding in the terminal.
 - Fortune with only the Alan Moore quotes from the checked-in `moore.txt.tgz`. The headless payload does not ship the upstream standard fortunes or Codeless Code collection.
 
 Note: Customization may be required for full functionality. Consider using a Docker container or VM for testing.
@@ -434,20 +439,15 @@ For more details, see the [VIM Cheatsheet](https://github.com/wordswords/vWorkbe
 ## Fabric
 
 - You must setup Fabric completely in addition to the normal automated setup process. The command to do this is `fabric -S`. You need to input GenAI keys and other keys such as Youtube API keys.
-- Video summaries use `ffmpeg` and `yt-dlp`; both are installed by deployment. The locked headless FFmpeg build includes `ffprobe`, software codecs, and native AAC, but not `ffplay`, nonfree FDK AAC, or hardware-specific GPU acceleration. Playwright's bundled FFmpeg is separate.
+- Video summaries use `ffmpeg` and `yt-dlp`; both are installed by deployment. The locked headless FFmpeg build includes `ffprobe`, software codecs, and native AAC, but not `ffplay`, nonfree FDK AAC, or hardware-specific GPU acceleration.
 - Once setup, you can use the scripts such as `fabric-summarise-youtube-video.sh <complete youtube url>` to summarise video content, for example
 
-## Aider
+## Pi
 
-1.
-- `aider`: Start interactive DeepSeek AI code assistant.
-- `hack [dir]` opens the project workspace. Run `aider` in its assistant pane when you want to connect to the configured provider.
-
-2.
-- While Aider is watching the project directory:
-- Writing a comment with `AI` at the end is an instruction for aider.
-- Writing a comment with `AI!` at the end triggers aider to read all AI comments and make changes to your code.
-- Writing a comment with `AI?` triggers aider to answer your question.
+- Run `pi` in your project, or run `hack [dir]` and type `pi` in the assistant pane. The pane does not start an agent automatically.
+- In Pi, run `/login` to connect your provider and `/model` to select a model.
+- The full release includes a pinned Pi. Without the full release, follow the [Pi quickstart](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/quickstart.md) to install it separately; Zsh also finds the default standalone launcher at `~/.pi/agent/bin/pi`.
+- To migrate an existing deployment, build and activate a new full release. Older sealed releases are not modified, and existing user-installed tools, histories, and credentials are not deleted.
 
 ## Productivity Shortcuts
 ### Tmux
@@ -495,7 +495,6 @@ For more details, see the [VIM Cheatsheet](https://github.com/wordswords/vWorkbe
 - `<leader> p`: Save file as Reddit post.
 - `<leader> y`: Yank the entire buffer. Uses Vim's register in the headless build.
 - `<leader> l`: Run LanguageToolCheck.
-- `<leader> z`: Toggle the Zai AI assistant.
 
 ### Visual Mode
 
@@ -561,11 +560,6 @@ For more details, see the [VIM Cheatsheet](https://github.com/wordswords/vWorkbe
 - `:arg`: Define arglist.
 - `:argdo`: Execute command on arglist.
 - `:args`: Describe arglist.
-
-## Zai
-
-- `<leader> z`: Toggle the Zai AI assistant (opens/closes the interface).
-- `<TAB>`: Accept autocomplete.
 
 ## Tagbar Plugin
 

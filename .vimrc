@@ -10,10 +10,6 @@ augroup vworkbench_cpoptions
     autocmd!
     autocmd SourcePost *.vimrc ++once set cpoptions&vim
 augroup END
-if has('python3') && (isdirectory(expand('~/.local/share/vworkbench/venvs')) || isdirectory(expand('~/.local/share/vworkbench/current/vim-python')))
-    execute 'py3file ' .. fnameescape(expand('~/.dotfiles/bin/vim-python-env.py'))
-endif
-
 # Plugin checkouts are installed by deploy.sh git-group vim.
 if isdirectory(expand('~/.local/share/vworkbench/current/vim'))
     &packpath = expand('~/.local/share/vworkbench/current/vim') .. ',' .. $VIMRUNTIME
@@ -153,19 +149,6 @@ def ToggleOffLocationList(): void
     nnoremap <UP> :call <SID>ToggleOnLocationList()<CR>
 enddef
 nnoremap <UP> :call <SID>ToggleOnLocationList()<CR>
-
-# Zai AI assistant toggle
-var zai_open = false
-def ToggleZai(): void
-    if zai_open
-        :ZaiClose
-        zai_open = false
-    else
-        :Zai
-        zai_open = true
-    endif
-enddef
-nnoremap <silent><leader>z :call <SID>ToggleZai()<CR>
 
 # Run language tool
 nnoremap <silent><leader>l :call <SID>RunTextidoteToggle()<CR>
