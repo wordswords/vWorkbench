@@ -196,7 +196,7 @@ if [[ -t 0 && -t 1 ]]; then
     screensessionsprint
 fi
 # External IP lookup is opt-in; shell startup must not need the network.
-if [[ ${VWORKBENCH_SHOW_EXTERNAL_IP:-0} == 1 && -t 0 && -t 1 ]]; then
+if [[ ${VWORKBENCH_SHOW_EXTERNAL_IP:-1} == 1 && -t 0 && -t 1 ]]; then
     extipprint
 fi
 

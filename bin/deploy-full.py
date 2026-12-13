@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seal and replay a complete, prebuilt deployment without running resolvers."""
+"""Build a local deployment on demand, or seal and replay a prebuilt release."""
 
 import argparse
 import hashlib
@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / 'deploy.versions.yaml'
+BUILD_PATH = '/usr/bin:/bin'
 RPM_FORMAT = '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{ARCH}\n'
 IDENT = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.+-]*')
 DIGEST = re.compile(r'[0-9a-f]{64}')
@@ -191,9 +193,8 @@ def expected_version(data, name):
     return None
 
 
-def validate_record(record, data):
+def validate_target_states(before, after, data):
     policy = data['full_policy']
-    before, after = record['base'], record['result']
     for state in (before, after):
         if not state['rpm'] or state['platform']['os'] != policy['os'] or state['platform']['arch'] != policy['arch']:
             raise ValueError('unsupported or empty platform baseline')
@@ -216,6 +217,60 @@ def validate_record(record, data):
             missing = required.difference(after['rpm'])
             if missing:
                 raise ValueError(f'locked result lacks exact {label} runtime RPMs: ' + ', '.join(sorted(missing)))
+
+
+def validate_build_prerequisites(state, data):
+    """Check the local builder's RPM database and tools before staging anything."""
+    policy = data['full_policy']
+    missing_tools = [name for name in policy.get('build_commands', ())
+                     if not shutil.which(name, path=BUILD_PATH)]
+    installed = {}
+    for row in state['rpm']:
+        name, _, arch = row.split('\t')
+        installed.setdefault((name, arch), set()).add(row)
+    names = {name for name, arch in installed if arch in ('noarch', state['platform']['arch'])}
+    missing_names = sorted((set(policy.get('build_rpms', ())) | set(policy.get('base_rpms', ())))
+                           - names)
+
+    # Reuse the exact pins that the individual build steps enforce.
+    exact = set()
+    for key, fields in (
+        ('erlang_build', ('rpms', 'runtime_rpms')),
+        ('ffmpeg_build', ('build_rpms', 'runtime_rpms')),
+        ('ycm_build', ('build_rpms', 'runtime_rpms')),
+        ('fortune_build', ('rpms',)),
+    ):
+        for field in fields:
+            exact.update(data.get(key, {}).get(field, ()))
+    for config in data.get('go_builds', {}).values():
+        exact.update(config.get('toolchain_rpms', ()))
+        exact.update(config.get('native_rpms', ()))
+    for config in data.get('gem_builds', {}).values():
+        exact.update(config.get('rpm', ()))
+
+    mismatches = []
+    for row in sorted(exact):
+        name, evr, arch = row.split('\t')
+        actual = installed.get((name, arch), set())
+        if actual != {row}:
+            found = ', '.join(item.replace('\t', ' ') for item in sorted(actual)) or 'not installed'
+            mismatches.append(f'{name} {evr} {arch} (found: {found})')
+    problems = []
+    if missing_tools:
+        problems.append(f'missing commands in {BUILD_PATH}: ' + ', '.join(sorted(missing_tools)))
+    if missing_names:
+        problems.append('missing required RPMs: ' + ', '.join(missing_names))
+    if mismatches:
+        problems.append('exact RPMs missing or mismatched:\n    ' + '\n    '.join(mismatches))
+    if problems:
+        raise ValueError('local build prerequisites are not met:\n  ' + '\n  '.join(problems) +
+                         '\nProvision the required packages from trusted sources, or use the documented Docker build.')
+
+
+def validate_record(record, data):
+    validate_target_states(record['base'], record['result'], data)
+    policy = data['full_policy']
+    before, after = record['base'], record['result']
     native = record['rpms']
     if len({row['identity'] for row in native}) != len(native):
         raise ValueError('duplicate RPM identity')
@@ -490,9 +545,53 @@ def apply(name, root, data, check):
         print(f'{name}: installed from sealed bundle at {dest}')
 
 
+def auto_deploy(data):
+    if os.geteuid() == 0:
+        raise ValueError('run deployment as the target user, not as root')
+    name = 'local'
+    home = Path.home().resolve()
+    shared = home / '.local/share/vworkbench'
+    bundle = shared / 'bundle'
+    seal_path = shared / 'local-deployment.json'
+    if shared.resolve() != shared or bundle.is_symlink():
+        raise ValueError('symlinked vWorkbench bundle directory')
+    if os.path.lexists(seal_path):
+        record = read_json(regular(shared, seal_path.name))
+    else:
+        if bundle.exists() and (not bundle.is_dir() or any(bundle.iterdir())):
+            raise ValueError(f'unsealed or interrupted build at {bundle}; inspect build-report.json '
+                             'if present and move the bundle aside before retrying. '
+                             'Use full PROFILE BUNDLE for an independently sealed release.')
+        if data['schema'] != 1:
+            raise ValueError('unsupported lock schema')
+        host = platform()
+        policy = data['full_policy']
+        if any(host[key] != policy[key] for key in ('os', 'arch')):
+            raise ValueError(f'unsupported host for a local build: {host["os"]} {host["arch"]}; '
+                             'see README for the Docker build')
+        state = baseline()
+        validate_build_prerequisites(state, data)
+        validate_target_states(state, state, data)
+        make_home_directories(home, shared)
+        build_data = {**data, 'platform_bases': {name: state}}
+        builder = runpy.run_path(str(ROOT / 'bin/build-payload.py'))
+        print(f'Building locked payload at {bundle}', flush=True)
+        build = builder['Build'](bundle, name, name, data=build_data)
+        # Record the inventory itself so the build spec does not refer to an ephemeral lock entry.
+        build.spec.update(base=state, result=state)
+        status = builder['build_payload'](build)
+        if status:
+            return status
+        record = seal(bundle, build_data)
+        write_json(record, seal_path)
+    apply(name, bundle, {**data, 'full_deployments': {name: record}}, False)
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='action', required=True)
+    sub.add_parser('auto', help='build a local bundle if absent, then deploy it')
     capture = sub.add_parser('capture-base')
     capture.add_argument('--name', help='store this inventory under platform_bases')
     capture.add_argument('--write', action='store_true')
@@ -515,6 +614,8 @@ def main():
         write_json(baseline())
         return
     data = read_json(LOCK)
+    if args.action == 'auto':
+        return auto_deploy(data)
     if args.action == 'full-spec':
         write_json(make_spec(data, args.base, args.result))
         return
@@ -537,6 +638,6 @@ def main():
 
 if __name__ == '__main__':
     try:
-        main()
+        sys.exit(main())
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError, tarfile.TarError) as exc:
         sys.exit(f'full deployment: {exc}')

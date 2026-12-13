@@ -3,7 +3,10 @@
 set -euo pipefail
 root="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
 lock="$root/bin/deploy-lock.py"
-case "${1:---check}" in
+if (( $# == 0 )); then
+    exec python3 "$root/bin/deploy-full.py" auto
+fi
+case "$1" in
     --check)
         if (( $# > 1 )); then
             shift
@@ -20,7 +23,7 @@ case "${1:---check}" in
         shift
         exec python3 "$root/bin/deploy-desktop.py" "$target" "$@"
         ;;
-    capture-base|full-spec|stage-rpms|seal-full|full)
+    auto|capture-base|full-spec|stage-rpms|seal-full|full)
         exec python3 "$root/bin/deploy-full.py" "$@"
         ;;
     capture|resolve-python|git-group|checkout|version)
@@ -32,7 +35,7 @@ case "${1:---check}" in
         "$root/bin/deploy-vibe-coding-tools.sh"
         ;;
     *)
-        echo "Usage: $0 [--check [PROFILE BUNDLE] | capture-base [--name NAME [--write]] | full-spec BASE RESULT | build-payload BUNDLE BASE RESULT | stage-rpms BASE RESULT BUNDLE | seal-full PROFILE BUNDLE [--write] | full PROFILE BUNDLE | desktop-{wsl2,almalinux} [PROFILE BUNDLE [--check]] | capture [--host] [--remote] [--write] | resolve-python PROFILE PYTHON [--write] | git-group GROUP | checkout NAME DEST | version NAME | python-tools]" >&2
+        echo "Usage: $0 [auto | --check [PROFILE BUNDLE] | capture-base [--name NAME [--write]] | full-spec BASE RESULT | build-payload BUNDLE BASE RESULT | stage-rpms BASE RESULT BUNDLE | seal-full PROFILE BUNDLE [--write] | full PROFILE BUNDLE | desktop-{wsl2,almalinux} [PROFILE BUNDLE [--check]] | capture [--host] [--remote] [--write] | resolve-python PROFILE PYTHON [--write] | git-group GROUP | checkout NAME DEST | version NAME | python-tools]" >&2
         exit 2
         ;;
 esac

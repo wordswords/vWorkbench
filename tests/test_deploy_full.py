@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -60,6 +61,92 @@ class FullDeploymentTests(unittest.TestCase):
              patch.object(full, 'baseline', return_value=state if state is not None else self.state), \
              patch.object(full.os, 'geteuid', return_value=1000), contextlib.redirect_stdout(io.StringIO()):
             full.apply('test', self.bundle, self.data, check)
+
+    def auto_context(self, builder):
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        for owner, key, value in (
+            (full.Path, 'home', self.home),
+            (full.os, 'geteuid', 1000),
+            (full, 'platform', self.state['platform']),
+            (full, 'baseline', self.state),
+            (full.runpy, 'run_path', builder),
+        ):
+            stack.enter_context(patch.object(owner, key, return_value=value))
+        stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+        self.data['schema'] = 1
+        return stack
+
+    def test_auto_builds_once_then_replays_the_saved_seal(self):
+        calls = []
+
+        class FixtureBuild:
+            def __init__(build, bundle, base, result, *, data):
+                build.bundle = bundle
+                build.spec = {**self.spec, 'base': base, 'result': result}
+                self.assertEqual(data['platform_bases'], {'local': self.state})
+
+        def package(build):
+            calls.append(build.bundle)
+            shutil.copytree(self.bundle, build.bundle)
+            full.write_json(build.spec, build.bundle / 'deployment.json')
+            return 0
+
+        with self.auto_context({'Build': FixtureBuild, 'build_payload': package}), \
+             patch.object(full.subprocess, 'run', side_effect=AssertionError('unexpected installer')):
+            shared = self.home / '.local/share/vworkbench'
+            self.assertEqual(full.auto_deploy(self.data), 0)
+            first = (shared / 'current').readlink()
+            with patch.object(full, 'validate_build_prerequisites', side_effect=AssertionError('unexpected build check')):
+                self.assertEqual(full.auto_deploy(self.data), 0)
+            self.assertEqual((shared / 'current').readlink(), first)
+            self.assertEqual(calls, [shared / 'bundle'])
+            with (shared / 'bundle/payload.tar').open('ab') as stream:
+                stream.write(b'tampering')
+            with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                full.auto_deploy(self.data)
+            self.assertEqual(calls, [shared / 'bundle'])
+            self.assertEqual(set(self.data['full_deployments']), {'test'})
+
+    def test_auto_rejects_unsupported_os_or_arch_before_querying_rpms(self):
+        with self.auto_context({}), patch.object(full, 'baseline') as inventory:
+            for host in ({**self.state['platform'], 'os': 'ubuntu'},
+                         {**self.state['platform'], 'arch': 'aarch64'}):
+                with self.subTest(host=host), patch.object(full, 'platform', return_value=host):
+                    with self.assertRaisesRegex(ValueError, 'unsupported host for a local build'):
+                        full.auto_deploy(self.data)
+            inventory.assert_not_called()
+
+    def test_auto_reports_missing_tools_and_rpms_before_staging_a_build(self):
+        self.policy.update(build_commands=['make'], build_rpms=['libffi-devel'], base_rpms=['tool-runtime'])
+        self.data['erlang_build'] = {'rpms': ['fixture\t0:2.0-1\tx86_64'],
+                                     'runtime_rpms': ['tool-runtime\t0:1.0-1\tx86_64']}
+        self.state['rpm'].append('libffi-devel\t0:1.0-1\ti686')
+        with self.auto_context({}), patch.object(full.shutil, 'which', return_value=None) as which, \
+             patch.object(full.runpy, 'run_path') as load_builder:
+            with self.assertRaisesRegex(ValueError, 'local build prerequisites are not met') as error:
+                full.auto_deploy(self.data)
+            self.assertIn('missing commands in /usr/bin:/bin: make', str(error.exception))
+            self.assertIn('missing required RPMs: libffi-devel, tool-runtime', str(error.exception))
+            self.assertIn('fixture 0:2.0-1 x86_64 (found: fixture 0:1.2.3-1 x86_64)', str(error.exception))
+            self.assertIn('tool-runtime 0:1.0-1 x86_64 (found: not installed)', str(error.exception))
+            which.assert_called_once_with('make', path='/usr/bin:/bin')
+            load_builder.assert_not_called()
+            self.assertFalse((self.home / '.local').exists())
+
+    def test_auto_does_not_deploy_or_overwrite_a_partial_build(self):
+        class PartialBuild:
+            def __init__(self, bundle, *args, **kwargs):
+                bundle.mkdir()
+                (bundle / 'payload.partial.tar').touch()
+                self.spec = {}
+
+        with self.auto_context({'Build': PartialBuild, 'build_payload': lambda build: 2}), \
+             patch.object(full, 'apply', side_effect=AssertionError('unexpected deploy')):
+            self.assertEqual(full.auto_deploy(self.data), 2)
+            self.assertFalse((self.home / '.local/share/vworkbench/local-deployment.json').exists())
+            with self.assertRaisesRegex(ValueError, 'unsealed or interrupted build'):
+                full.auto_deploy(self.data)
 
     def test_sealed_replay_and_idempotence_without_package_commands(self):
         with patch.object(full.subprocess, 'run', side_effect=AssertionError('unexpected installer')):

@@ -242,6 +242,14 @@
       "tree",
       "zsh"
     ],
+    "build_commands": [
+      "ar", "bash", "cmake", "curl", "g++", "gcc", "gem", "git", "go", "ld", "ldd",
+      "make", "nasm", "perl", "pkg-config", "python3", "readelf", "ruby", "strip", "tar",
+      "unshare", "unzip"
+    ],
+    "build_rpms": [
+      "libffi-devel", "libxcrypt-devel", "python3-devel", "readline-devel", "sqlite-devel"
+    ],
     "commands": [
       "aider",
       "asciinema",

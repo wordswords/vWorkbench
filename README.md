@@ -137,7 +137,7 @@ There are many other dotfiles that are located in `~/.*` which you will find ins
 ### Installation Steps
 
 1. Clone the repository: `git clone https://github.com/wordswords/vWorkbench.git ~/.dotfiles`
-2. Use `./deploy.sh --check PROFILE BUNDLE` and `./deploy.sh full PROFILE BUNDLE` for a sealed full release. Without a sealed release, use the individual locked installers described below; `./deploy.sh --check` without a profile reports the legacy installers that are still disabled.
+2. On a prepared AlmaLinux x86-64 host, run `./deploy.sh` as your normal user to build and deploy on the first run and reuse the saved payload on later runs. For a separately sealed release, use `./deploy.sh --check PROFILE BUNDLE` and `./deploy.sh full PROFILE BUNDLE`. If you don't have a prepared AlmaLinux host, see the [Docker build](#build-and-run-vworkbench-in-docker) or the individual locked installers below. `./deploy.sh --check` without a profile reports the legacy installers that are still disabled.
 3. Set your Git identity with `git config --global user.name 'Your Name'` and `git config --global user.email 'you@example.com'` if you haven't already. Configure credentials only for the features you use.
 
 ### Optional credentials
@@ -170,6 +170,8 @@ Run `./deploy.sh python-tools` to install the locked Python CLI tools on Linux x
 #### Sealing and replaying a full release
 
 The full-release runner targets AlmaLinux x86-64. **Build** assembles and tests the user-local software. **Seal** records exactly which bundle bytes and target states were reviewed. **Deploy** verifies and replays that record without resolving new dependency versions. A full headless rollout has been tested in Docker, but this checkout does not ship the tested bundle or a prepopulated full profile. The historical `almalinux-9.9-x86_64-observed` workstation inventory is not a Docker base or an installable release.
+
+**Local default (`./deploy.sh` or `./deploy.sh auto`).** The first run uses the current host inventory as both base and result, so it does not install or update system packages. Before starting a build, it checks the OS and architecture, verifies that build tools are on the system path, and checks the installed build and runtime RPMs against the lock, including exact versions and architectures where pinned. It reports missing or mismatched prerequisites without creating a bundle or installing anything. The build needs network access for pinned inputs and must pass offline smoke tests. The command writes the bundle to `~/.local/share/vworkbench/bundle` and saves its seal separately as `~/.local/share/vworkbench/local-deployment.json`, without changing `deploy.versions.yaml`. Later runs verify and deploy that bundle without building or fetching anything. A changed host, invalid seal, or partial build is an error, not a trigger to rebuild. To deliberately rebuild, move the bundle and its local seal (if present) aside before retrying. For a release with a separate target inventory or RPM transaction, use the explicit workflow below.
 
 | Term | Meaning |
 | --- | --- |

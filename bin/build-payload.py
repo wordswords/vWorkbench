@@ -131,8 +131,8 @@ def git_path(name, entry):
 
 
 class Build:
-    def __init__(self, bundle, base, result):
-        self.data = LOCK['read_lock']()
+    def __init__(self, bundle, base, result, *, data=None):
+        self.data = LOCK['read_lock']() if data is None else data
         self.policy = self.data['full_policy']
         self.spec = FULL['make_spec'](self.data, base, result)
         self.spec['components'] = {}
@@ -157,7 +157,7 @@ class Build:
         self.dependencies = []
         self.failures = {}
         self.smoke_passes = []
-        self.env = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C.UTF-8', 'HOME': str(self.home),
+        self.env = {'PATH': FULL['BUILD_PATH'], 'LC_ALL': 'C.UTF-8', 'HOME': str(self.home),
                     'GIT_TERMINAL_PROMPT': '0', 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_NO_REPLACE_OBJECTS': '1',
                     'UV_CACHE_DIR': str(self.work / 'uv-cache')}
 
@@ -1593,13 +1593,7 @@ os.execv(sys.argv[1], sys.argv[1:])
         return 0 if complete else 2
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('bundle', type=Path)
-    parser.add_argument('base')
-    parser.add_argument('result')
-    args = parser.parse_args()
-    build = Build(args.bundle, args.base, args.result)
+def build_payload(build):
     build.attempt('cpython+uv', build.prepare_python)
     if hasattr(build, 'uv'):
         for name, command in PROFILES.items():
@@ -1641,6 +1635,15 @@ def main():
         build.attempt('vim', build.build_vim)
     build.attempt('offline-smoke', build.smoke)
     return build.finish()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('bundle', type=Path)
+    parser.add_argument('base')
+    parser.add_argument('result')
+    args = parser.parse_args()
+    return build_payload(Build(args.bundle, args.base, args.result))
 
 
 if __name__ == '__main__':
