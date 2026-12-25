@@ -184,7 +184,7 @@ Selected versions from the current lock:
 | Erlang/OTP | 29.0.5 |
 | Elixir | 1.20.4 |
 | FFmpeg | 9.1 snapshot, commit `e31778ac9ca1` |
-| Pi | 1.10.0 |
+| Pi | 1.12.0 |
 | YouCompleteMe build | 48 |
 | fortune-mod | 3.24.0 |
 

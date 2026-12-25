@@ -1203,7 +1203,7 @@
     "@earendil-works/pi-coding-agent": {
       "command": "pi",
       "path": "locks/npm/pi.package-lock.json",
-      "sha256": "5614cb3450cafdcdb700225c600bc3cf2f408234875d2c602e5902f4298c13b0"
+      "sha256": "00de520642bdd01ee30462aa84c9385da697131b51d67932ca01258c2eb9fe2b"
     },
     "bash-language-server": {
       "assets": {
@@ -4037,7 +4037,7 @@
     }
   },
   "versions": {
-    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
     "adom": "3.3.3",
     "aws": "2.43.3",
     "bash-language-server": "5.8.1",
